@@ -151,8 +151,8 @@ This mod exists because other people shared their work. Thank you to all of them
 
 **Their code or work is in the mod**
 
-- **[VI-vr-port](https://git.gtahub.st/dariulone/VI-vr-port)** by **dariulone**. It found the places in the game and the order for drawing the second eye. This mod stands on that work.
-- **[Vodka](https://git.gtahub.st/github/git.vodka.build--skuza--vodka)** by **skuza**. The look of the menu comes from it.
+- **VI-vr-port** by **dariulone**. It found the places in the game and the order for drawing the second eye. This mod stands on that work.
+- **Vodka** by **skuza**. The look of the menu comes from it.
 - **[Archivo](https://github.com/Omnibus-Type/Archivo)** by **Omnibus-Type**, the font of the menu.
 
 **The old school 3D veterans**
@@ -166,7 +166,7 @@ This mod exists because other people shared their work. Thank you to all of them
 **They run the game and load the mod**
 
 - **[Tequila](https://github.com/recompdev/tequila)** by **recompdev** and **Xmarc**. Its native engine stands on **Hustler** by CoinTosser and **Darner** by TrustNo1.
-- **[Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued)**, which keeps Vodka alive.
+- **Vodka Continued**, which keeps Vodka alive.
 - **[Larp More Better](https://github.com/larp-more-better/larp-more-better)**.
 
 **More help on the way**
