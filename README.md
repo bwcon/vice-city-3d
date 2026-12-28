@@ -158,6 +158,7 @@ This mod exists because other people shared their work. Thank you to all of them
 
 - **[3DMigoto](https://github.com/bo3b/3Dmigoto)** by **Chiri**, **bo3b** and **DarkStarSword**, with **Flugan**, **helifax**, **mike_ar69**, **llyzs**, **ColAngel**, **DHR**, **Schwing** and **davegl1234**. The crosshair at the distance of its target and the automatic convergence follow their ideas.
 - The **[3d-fixes](https://github.com/DarkStarSword/3d-fixes)** by **DarkStarSword**, and everybody at **[Helix Mod](https://helixmod.blogspot.com)** who repaired games for 3D, one shader at a time.
+- **[MasterOtaku](https://github.com/masterotaku)**, who helps to keep the 3D scene alive, with game fixes, a [guide to stereoscopic 3D](https://github.com/masterotaku/stereoscopic-3d-guide) and a [backup of the 3D Vision fixes](https://github.com/masterotaku/fixes-backup).
 - **[VRto3D](https://github.com/oneup03/VRto3D)** by **oneup03**, which brings VR games to 3D TVs, projectors and glasses.
 - **[UU3D](https://github.com/oneup03/UU3D)**, also by **oneup03**. Depth as a part of the screen's width, and a limit for the pop-out.
 
