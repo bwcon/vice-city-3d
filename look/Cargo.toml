@@ -1,0 +1,9 @@
+[package]
+name = "look"
+description = "How the menu and the cards look: theme, text and drawing. From Vodka 0.8.1 (crates/larp-overlay), GPL-3.0-or-later, with the 3D logo and colours."
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+ab_glyph = "0.2"
