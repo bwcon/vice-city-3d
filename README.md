@@ -26,6 +26,12 @@
 
 ![The menu of the mod, with depth, convergence, layout and comfort settings](docs/menu.jpg)
 
+## See the 3D now, without glasses
+
+This picture is in **cross-eyed 3D**. Cross your eyes until the two dots become three. Then look at the picture in the middle. [More pictures and other ways to see them](https://bwcon.github.io/vice-city-3d/#see) are on the page of the mod.
+
+![Cross-eyed 3D: palm trees, a pink sports car and a woman in white](docs/cross-eyed.jpg)
+
 ## What you need
 
 - Game build **1.0.2.1**. With another build, 3D stays off and a message tells you why.
