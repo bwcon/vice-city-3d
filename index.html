@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vice City 3D</title>
+<meta name="description" content="Play the story mode of Vice City in real stereoscopic 3D on AR glasses, a 3D TV or a 3D projector. Every setting and option, with pictures. Free and open source.">
+<meta property="og:type" content="website"><meta property="og:url" content="https://bwcon.github.io/vice-city-3d/"><meta property="og:title" content="Vice City 3D, a stereoscopic 3D mod"><meta property="og:description" content="Real depth on AR glasses, 3D TVs and 3D projectors. No headset."><meta property="og:image" content="https://bwcon.github.io/vice-city-3d/cover.jpg"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0a0a12"><link rel="icon" href="icon.png">
+<style>
+@font-face{font-family:Archivo;src:url(archivo.woff2);font-weight:400;font-display:swap}@font-face{font-family:Archivo;src:url(archivo-b.woff2);font-weight:600 700;font-display:swap}@font-face{font-family:ArchivoX;src:url(archivo-x.woff2);font-display:swap}
+:root{color-scheme:dark;--bg:#0a0a12;--panel:#12131e;--line:#2a2e47;--soft:#b3b8d4;--red:#ff4059;--blue:#4f7bff}*{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:#f4f5fb;font:17px/1.6 Archivo,system-ui,sans-serif;overflow-x:clip}
+.top img{width:100%;height:auto;display:block;max-height:64vh;object-fit:cover;object-position:50% 40%}
+main section,body>footer{padding:50px max(18px,calc((100vw - 1200px)/2))}section{scroll-margin-top:10px}section:nth-of-type(even){background:var(--panel)}
+h1,h2{font-family:ArchivoX,Archivo,sans-serif;font-weight:400;line-height:1.08;margin:0;text-wrap:balance;text-shadow:-.045em 0 #ff1f3dc0,.045em 0 #2f62ffd0}h1{font-size:clamp(32px,5vw,52px)}h2{font-size:clamp(26px,3.4vw,38px)}h3{font-size:20px;line-height:1.3;margin:34px 0 6px}
+p,li{max-width:68ch}p{margin:12px 0 0}a{color:#8fb0ff;text-underline-offset:3px}ul,ol{padding-left:21px;margin:14px 0 0}li{margin:8px 0}li::marker{color:var(--red)}.small{font-size:15px;color:var(--soft)}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(22px,4vw,48px);align-items:center}.row img,.wide{width:100%;height:auto;border-radius:10px;display:block}.wide{margin-top:22px}
+.go{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin-top:22px}.b{background:#d91b38;color:#fff;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:9px}.b:hover{background:#ec2c4a}
+:focus-visible{outline:3px solid #ffe08a;outline-offset:3px;border-radius:6px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:8px 48px}code{overflow-wrap:anywhere;color:#ffc2cb}
+kbd{font:600 14px/1 Archivo,sans-serif;display:inline-block;padding:5px 8px;border:1px solid #4a5078;border-radius:6px;background:#1b1d2c;white-space:nowrap}
+.note{border:1px solid #7a5d1c;background:#231c0d;color:#ffe2a0;border-radius:10px;padding:14px 18px;margin-top:22px;max-width:76ch}
+table{border-collapse:collapse;width:100%;margin-top:14px}th,td{text-align:left;vertical-align:top;padding:13px 18px 13px 0;border-bottom:1px solid var(--line)}thead th{color:var(--soft);font-size:15px}tbody th{width:23%;font-weight:700}td b{white-space:nowrap}.k{width:16%}.v{width:20%}
+/* The viewer: each eye is one half of a side-by-side picture. */
+#stage{position:relative;aspect-ratio:16/9;max-width:1060px;margin:22px auto 0;overflow:hidden;border-radius:12px;background:#000;isolation:isolate}
+.eye{position:absolute;inset:0;overflow:hidden;isolation:isolate}.eye img{position:absolute;top:0;left:0;width:200%;height:100%;display:block}.eye.r img{left:-100%}
+.l{transform:translateX(calc(var(--d,0)*1%)) scale(1.06)}.r{transform:translateX(calc(var(--d,0)*-1%)) scale(1.06)}
+.glasses .eye::after{content:"";position:absolute;inset:0;mix-blend-mode:multiply;background:red}.glasses .r::after{background:cyan}.glasses .r{mix-blend-mode:screen}
+.wiggle .r{animation:w .36s steps(1) infinite}@keyframes w{50%{opacity:0}}
+.pair .eye{inset:25% 50% 25% 0;transform:none}.pair .eye.r{inset:25% 0 25% 50%}
+.bar{display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center;justify-content:center;margin:16px auto 0;max-width:1060px}.seg{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 16px/1.2 Archivo,sans-serif;color:#f4f5fb;background:#1b1d2c;border:1px solid #3a4066;border-radius:8px;padding:11px 15px;cursor:pointer}button:hover{background:#262a40}button[aria-pressed=true]{background:#d91b38;border-color:#d91b38}
+label{display:flex;align-items:center;gap:12px;font-weight:600}input[type=range]{width:190px;accent-color:var(--red)}
+.thumbs button{padding:0;overflow:hidden;width:132px;aspect-ratio:16/9;background-size:200% 100%;border:3px solid #3a4066}.thumbs button[aria-pressed=true]{border-color:var(--red)}.thumbs span{position:absolute;clip-path:inset(50%)}
+figure{margin:0}.lay{display:grid;grid-template-columns:2fr 1fr 1fr;gap:26px;align-items:end;margin-top:26px}.scr{border:5px solid #333857;border-radius:8px;background:#000 url(traffic-sbs.jpg) 0 0/100% 100%;aspect-ratio:16/9}.full{aspect-ratio:32/9}.tab{background:none;display:grid;grid-template-rows:1fr 1fr}.tab i{background:url(traffic-sbs.jpg) 0 0/200% 100%}.tab i+i{background-position:100% 0}figcaption{margin-top:10px;font-size:16px;color:var(--soft)}figcaption b{color:#f4f5fb;display:block}
+.ini{overflow-x:auto;background:#0a0a12;border:1px solid var(--line);border-radius:10px;padding:18px 20px;font:15px/1.6 ui-monospace,Consolas,monospace;margin:18px 0 0;color:#c9cde4}.ini b{color:#ffc2cb;font-weight:400}
+body>footer{color:var(--soft);font-size:15px;padding-block:26px 44px}
+@media(max-width:780px){.row,.lay{grid-template-columns:minmax(0,1fr)}.lay figure:not(:first-child){max-width:330px}thead{position:absolute;clip-path:inset(50%)}tr{display:block;padding:14px 0;border-bottom:1px solid var(--line)}th,td{display:block;border:0;padding:2px 0}tbody th,.k,.v{width:auto}td[data-l]::before{content:attr(data-l) ": ";color:var(--soft)}.thumbs button{width:98px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<div class="top"><img src="banner.jpg" width="1600" height="686" alt="Vice City 3D, a stereoscopic 3D mod for 3D monitors and AR glasses: a red sports car drives out of a neon frame on a wet beach road at night"></div>
+<main>
+<section><div class="row"><div><h1>Play Vice City in real 3D</h1><p>The mod draws the story mode once for each eye. Streets go deep into the screen, and near things come out of it. Play on AR glasses, a 3D TV or a 3D projector. You do not need a headset. Free and open source.</p>
+<div class="go"><a class="b" href="https://github.com/bwcon/vice-city-3d/releases/latest">Download Vice City 3D</a><a href="#see">See it in 3D</a><a href="#settings">Every setting</a><a href="#install">How to install</a><a href="https://github.com/bwcon/vice-city-3d#readme">Guide</a></div>
+<ul><li><b>Full 3D</b> with real depth: two camera positions, two pictures, the same moment</li><li><b>Fast 3D</b> for more speed, one key away</li><li>The crosshair and the markers lie at the distance of the thing that they point at</li><li>Each eye has its own light, shadows, reflections and DLSS memory</li><li>Iron sights and cutscenes have their own depth</li></ul></div><img src="sunset.jpg" width="1280" height="720" alt="A pink sports car on a road in the woods, the sun low between the trees"></div></section>
+
+<section id="see"><h2>See it on this screen</h2><p>These are pictures from the game, both eyes. Put on red and cyan glasses, or press Wiggle to see the depth without glasses. The slider moves the two pictures against each other, as the convergence does in the game.</p>
+<div id="stage" class="glasses" role="img" aria-label="A picture from the game in 3D"><div class="eye l"><img src="traffic-sbs.jpg" alt=""></div><div class="eye r"><img src="traffic-sbs.jpg" alt=""></div></div>
+<div class="bar"><div class="seg" id="modes"><button data-m="glasses" aria-pressed="true">Red and cyan</button><button data-m="wiggle" aria-pressed="false">Wiggle</button><button data-m="pair" aria-pressed="false">Side by side</button></div><label>Pop-out <input id="pop" type="range" min="-2.4" max="2.4" step="0.1" value="0"></label></div>
+<div class="bar seg thumbs" id="shots"><button data-s="traffic" aria-pressed="true"><span>Traffic under a bridge</span></button><button data-s="car" aria-pressed="false"><span>Pink car in low sun</span></button><button data-s="palms" aria-pressed="false"><span>Palm trees</span></button><button data-s="sunset" aria-pressed="false"><span>A drive into the sunset</span></button><button data-s="bar" aria-pressed="false"><span>A bar with neon signs</span></button><button data-s="night" aria-pressed="false"><span>A highway at night</span></button></div>
+<p class="small" style="text-align:center;margin-inline:auto">You have AR glasses or a 3D TV? <a id="open" href="traffic-sbs.jpg">Open this picture side by side</a> and show it on the full screen.</p></section>
+
+<section id="modes3d"><h2>Full 3D or Fast 3D</h2><p>Press <kbd>Ctrl+Shift+F9</kbd> to change between them while you play. Each keeps its own depth.</p>
+<table><thead><tr><th></th><th>Full 3D</th><th>Fast 3D</th></tr></thead><tbody>
+<tr><th>How it works</th><td data-l="Full">Draws each moment of the game twice, once for each eye</td><td data-l="Fast">Makes both eyes from one picture and its depth</td></tr>
+<tr><th>Picture</th><td data-l="Full">Real depth with clean edges</td><td data-l="Fast">Soft edges beside near things</td></tr>
+<tr><th>Cost</th><td data-l="Full">Everything is drawn twice</td><td data-l="Fast">About the same as 2D</td></tr>
+<tr><th>Depth at the start</th><td data-l="Full">3 %</td><td data-l="Fast">1.8 %</td></tr>
+<tr><th>Good for</th><td data-l="Full">The best 3D, if your card has the power</td><td data-l="Fast">Slower cards and very busy places</td></tr></tbody></table></section>
+
+<section id="menu"><div class="row"><img src="menu.jpg" width="1378" height="931" loading="lazy" alt="The menu of the mod: 3D, depth, convergence, swap eyes, layout, picture width, markers in depth, light and shadow, automatic convergence and pop-out limit"><div><h2>One menu for everything</h2><p>Press <kbd>Ctrl+F9</kbd> in the game. Each change shows at once, and the mod saves it.</p><ul><li>Up and Down choose a line, Left and Right change it</li><li>On a gamepad, use the D-pad or the left stick, and B to close. The game does not get the gamepad while the menu is open</li><li>The panel on the right explains the line, with its keys and its default</li><li>A red dot marks each line that you changed</li><li>The number at the top counts full 3D pictures in a second</li></ul></div></div></section>
+
+<section id="settings"><h2>Every setting</h2><p>In the order of the menu. Most of them also have a key.</p>
+<h3>Picture</h3>
+<table><thead><tr><th>Setting</th><th>What it does</th><th>Values</th><th>Keys</th></tr></thead><tbody>
+<tr><th>3D</th><td>Full draws a picture for each eye. Fast makes both eyes from one picture. Each has its own depth.</td><td class="v" data-l="Values">Full or Fast<br><b>Default: Full</b></td><td class="k"><kbd>Ctrl+Shift+F9</kbd></td></tr>
+<tr><th>Depth</th><td>How far the background goes into the screen, as a part of the screen's width. More depth makes the city larger.</td><td class="v" data-l="Values">0.25 to 10 %<br><b>Default: 3 %</b>, in Fast 1.8 %</td><td class="k"><kbd>Ctrl+F3</kbd> less<br><kbd>Ctrl+F4</kbd> more</td></tr>
+<tr><th>Convergence</th><td>Things at this distance lie in the screen. Nearer things come out of it, so a higher value gives more pop-out.</td><td class="v" data-l="Values">0.25 to 25 m<br><b>Default: 4 m</b></td><td class="k"><kbd>Ctrl+F5</kbd> less<br><kbd>Ctrl+F6</kbd> more</td></tr>
+<tr><th>Swap eyes</th><td>Changes the left and the right picture. Use it if near things look far away.</td><td class="v" data-l="Values">On or off<br><b>Default: off</b></td><td class="k"><kbd>Ctrl+F7</kbd></td></tr>
+<tr><th>Layout</th><td>How the two pictures lie on the screen. Use the same as your glasses or TV. <a href="#layouts">See the layouts</a>.</td><td class="v" data-l="Values">Side by side, or top and bottom<br><b>Default: side by side</b></td><td class="k">In the menu</td></tr>
+<tr><th>Picture width</th><td>Half draws each eye at half the width and stretches it: faster, but a little softer. Start the game again after a change. Only in the native engine of Tequila.</td><td class="v" data-l="Values">Full or half<br><b>Default: full</b></td><td class="k">In the menu</td></tr>
+<tr><th>Markers and crosshair in depth</th><td>Puts each marker and the crosshair at the distance of the thing that it points at, so you do not see them double. The map stays in the screen. It needs HDR off.</td><td class="v" data-l="Values">On or off<br><b>Default: on</b></td><td class="k"><kbd>Ctrl+Shift+F8</kbd></td></tr>
+<tr><th>Light and shadow</th><td>With Each eye, each eye keeps its own memory of light, which looks right. Shared is faster, but the light flickers.</td><td class="v" data-l="Values">Each eye or shared<br><b>Default: each eye</b></td><td class="k"><kbd>Ctrl+F2</kbd></td></tr></tbody></table>
+<h3>Comfort</h3>
+<table><thead><tr><th>Setting</th><th>What it does</th><th>Values</th><th>Keys</th></tr></thead><tbody>
+<tr><th>Automatic convergence</th><td>Brings the convergence closer only while something large comes out too far, for example the phone.</td><td class="v" data-l="Values">On or off<br><b>Default: on</b></td><td class="k"><kbd>Ctrl+Shift+F7</kbd></td></tr>
+<tr><th>Pop-out limit</th><td>The automatic convergence starts above this pop-out. Lower it if near things look double. Raise it if it starts too often.</td><td class="v" data-l="Values">2 to 50 %<br><b>Default: 12 %</b></td><td class="k">In the menu</td></tr>
+<tr><th>Own depth with iron sights</th><td>Iron sights get their own depth and convergence. Normal aiming stays the same.</td><td class="v" data-l="Values">On or off<br><b>Default: on</b>, 100 % of your depth at 1.5 m</td><td class="k">The depth keys, while you look along the sights</td></tr>
+<tr><th>Own depth in cutscenes</th><td>Cutscenes get their own depth and convergence.</td><td class="v" data-l="Values">On or off<br><b>Default: on</b>, 100 % of your depth at 2 m</td><td class="k">The depth keys, while a cutscene runs</td></tr></tbody></table>
+<h3>Three more keys</h3>
+<table><tbody><tr><th><kbd>Ctrl+F8</kbd></th><td>Turns 3D off and on. The next start of the game does the same.</td></tr><tr><th><kbd>Ctrl+F9</kbd></th><td>Opens and closes the menu.</td></tr><tr><th><kbd>Ctrl+F11</kbd></th><td>Saves a picture with both eyes into the folder <code>shots</code>. Most pictures on this page come from that key.</td></tr></tbody></table></section>
+
+<section id="comfort"><div class="row"><img src="phone.jpg" width="1280" height="720" loading="lazy" alt="The phone of the game, large and near, in a dark parking lot"><div><h2>Strong pop-out that stays comfortable</h2><p>The phone comes very near to your eyes. The automatic convergence sees that, and it moves the picture back only for that time.</p><table><thead><tr><th>Setting</th><th>Start with</th><th>For strong pop-out</th></tr></thead><tbody><tr><th>Depth</th><td data-l="Start with">3 %</td><td data-l="Strong pop-out">4 %</td></tr><tr><th>Convergence</th><td data-l="Start with">4 m</td><td data-l="Strong pop-out">4 m</td></tr><tr><th>Pop-out limit</th><td data-l="Start with">12 %</td><td data-l="Strong pop-out">20 %</td></tr></tbody></table></div></div></section>
+
+<section id="layouts"><h2>Three layouts for your glasses or TV</h2><p>Your glasses or TV must be in the same mode as the mod. The layout does not change the speed.</p>
+<div class="lay"><figure><div class="scr full" role="img" aria-label="Two full pictures beside each other on a double-wide screen"></div><figcaption><b>Full side by side (SBS)</b>By itself, on a screen that is twice as wide as others, for example 3840x1080</figcaption></figure><figure><div class="scr" role="img" aria-label="Two narrow pictures beside each other on a normal screen"></div><figcaption><b>Half side by side (HSBS)</b>By itself, on any other screen, for example 1920x1080 or 3840x2160</figcaption></figure><figure><div class="scr tab" role="img" aria-label="Two flat pictures, one above the other"><i></i><i></i></div><figcaption><b>Top and bottom (TAB)</b>Choose it in the menu, in the line Layout. The left eye is above</figcaption></figure></div></section>
+
+<section id="mods"><h2>Your other mods come along</h2><p>Menus and notes of other mods show in both eyes, and so does ReShade. This is <a href="https://bwcon.github.io/vice-hud-meters/">HUD Meters</a> in side by side.</p><img class="wide" src="menus-sbs.jpg" width="1920" height="540" loading="lazy" alt="The menu of HUD Meters in the picture for the left eye and in the picture for the right eye"><p class="small">ReShade effects that use the depth of the picture can be wrong in 3D. If the picture is wrong, turn those effects off first.</p></section>
+
+<section id="runner"><h2>Set up the program that runs your game</h2><p>The names can differ a little between programs.</p>
+<p class="note"><b>3D does not work with frame generation, Frame Warp or HDR.</b> While 3D is on, the mod turns off DLSS frame generation. The native engine of Tequila also starts without the other three: Frame Warp, HDR, and FSR or XeSS frame generation. In all other programs, turn these three off yourself. The mod does not change your saved settings.</p>
+<h3>Best picture and speed</h3>
+<table><thead><tr><th>Setting</th><th>Value</th><th>Why</th></tr></thead><tbody>
+<tr><th>Upscaler</th><td data-l="Value">DLSS</td><td>Each eye gets its own DLSS memory</td></tr>
+<tr><th>Ray Reconstruction</th><td data-l="Value">On</td><td>It gives the calmest shadows and reflections</td></tr>
+<tr><th>Raw reflections</th><td data-l="Value">On</td><td>They go to Ray Reconstruction without another filter</td></tr>
+<tr><th>DLSS mode</th><td data-l="Value">Performance</td><td>Full 3D draws everything twice. Use Quality if your card has time left</td></tr>
+<tr><th>Resolution</th><td data-l="Value">1920x1080</td><td>Glasses in 3D mode show 1920x1080 for each eye</td></tr>
+<tr><th>Frame rate limit</th><td data-l="Value">120, or no limit</td><td>The program counts each eye, so a limit of 60 gives you 30</td></tr>
+<tr><th>Motion blur, depth of field, vignette</th><td data-l="Value">Off</td><td>They look wrong or tiring in 3D</td></tr></tbody></table>
+<h3>If you want more speed, change these first</h3>
+<ol><li>Volumetrics: Medium</li><li>Reflections, mirrors and ray tracing detail (BVH): Medium</li><li>Crowd and traffic density: 85 % or less</li><li>In Tequila native, set Picture width to Half in the menu of the mod, and start the game again</li><li>Change to Fast 3D with <kbd>Ctrl+Shift+F9</kbd></li></ol>
+<p class="small">On cards with 12 GB or less, the mod can use about 1.2 GB more video memory than 2D. If the game stutters, use smaller textures.</p></section>
+
+<section id="install"><h2>How to install</h2><div class="two"><div><ol><li>Close the game.</li><li><a href="https://github.com/bwcon/vice-city-3d/releases/latest">Download the zip</a> and open it.</li><li>Copy <code>vice_city_3d.dll</code> into the folder <code>mods</code> of the program that runs your game.</li><li>Set the <a href="#runner">recommended settings</a>.</li><li>Set your glasses or TV to side-by-side 3D.</li><li>Start the game. Press <kbd>Ctrl+F9</kbd> for the menu.</li></ol><p>To remove the mod, delete <code>vice_city_3d.dll</code>, <code>s3d.ini</code>, <code>s3d.log</code> and the folder <code>shots</code>.</p></div>
+<div><h3 style="margin-top:14px">What you need</h3><ul><li>Game build 1.0.2.1 and the story mode. With another build, 3D stays off and a message tells you why</li><li><b>Tequila</b> 0.7.2 with its native engine: the best picture and the best speed. <b>Vodka Continued</b> 1.1.3 with its normal renderer and <b>Larp More Better</b> 0.8.1 work too</li><li>An NVIDIA RTX card with DLSS on. The mod is not tested on other cards</li><li>A screen that accepts side-by-side or top-and-bottom 3D</li><li>You do not need ViceHook for this mod</li></ul></div></div>
+<div class="go"><a class="b" href="https://github.com/bwcon/vice-city-3d/releases/latest">Download Vice City 3D</a><a href="https://github.com/bwcon/vice-city-3d/issues">Report a bug</a><a href="https://bwcon.github.io/vcmods/">My other mods</a></div></section>
+
+<section id="file"><h2>The settings file</h2><p>The mod writes <code>s3d.ini</code> beside its dll. The menu changes almost all of it for you. Close the game before you edit it. These are the defaults.</p>
+<pre class="ini" tabindex="0"><b>on=1</b>                      3D on or off
+<b>strength=3.00</b>             depth in percent, 0.25 to 10
+<b>fast_strength=1.80</b>        depth of Fast 3D
+<b>convergence=4.00</b>          in meters, 0.25 to 25
+<b>swap=0</b>                    1 swaps the eyes
+<b>top_bottom=0</b>              1 is top and bottom, 0 is side by side
+<b>half_width=0</b>              1 draws half the width (Tequila native, next start)
+<b>twin=1</b>                    a DLSS memory for each eye (next start)
+<b>light=1</b>                   a memory of light for each eye
+<b>hud=1</b>                     markers and crosshair in depth
+<b>near=1</b>                    automatic convergence
+<b>popout=12.0</b>               pop-out limit in percent, 2 to 50
+<b>sights=1</b>                  own depth with iron sights
+<b>sights_depth=100.0</b>        in percent of your depth, 10 to 300
+<b>sights_convergence=1.50</b>   in meters
+<b>cutscene=1</b>                own depth in cutscenes
+<b>cutscene_depth=100.0</b>      in percent of your depth, 10 to 300
+<b>cutscene_convergence=2.00</b> in meters
+<b>fast=0</b>                    1 is Fast 3D
+<b>raw_shadows=1</b>             calmer shadows (Tequila native, next start)</pre>
+<p class="small">Only two lines are not in the menu: <code>twin</code> and <code>raw_shadows</code>. Leave both at 1, if your card has enough memory.</p></section>
+
+<section id="problems"><h2>If something looks wrong</h2><div class="two"><ul><li><b>The picture is slow:</b> see <a href="#runner">what to change first</a></li><li><b>Double or torn pictures:</b> if you started the game with 3D off, start it again with 3D on. Turn off Frame Warp and all other frame generation</li><li><b>The shadows flicker:</b> turn on Ray Reconstruction</li><li><b>Markers and crosshair have no depth:</b> turn off HDR</li></ul><ul><li><b>Near things look far away:</b> press <kbd>Ctrl+F7</kbd></li><li><b>The menu does not react:</b> click into the game first</li><li><b>3D stays off:</b> read the last lines of <code>s3d.log</code> in the folder <code>mods</code></li><li><b>Something else?</b> <a href="https://github.com/bwcon/vice-city-3d/issues">Tell me</a>, with your <code>s3d.log</code></li></ul></div></section>
+
+<section id="thanks"><h2>Huge thanks</h2><ul><li><b>VI-vr-port</b> by <a href="https://git.gtahub.st/dariulone/VI-vr-port">dariulone</a> and the people who work on it. It found the places in the game and the order for drawing the second eye. This mod stands on that work</li><li><b>Vodka, Vodka Continued, <a href="https://github.com/recompdev/tequila">Tequila</a> and Larp More Better</b>, which run the game and load the mods. The look of the menu comes from Vodka</li></ul><p class="small"><a href="https://github.com/bwcon/vice-city-3d/blob/main/THIRD_PARTY.md">All credits and licenses</a></p></section>
+</main><footer><p>An unofficial fan project under the GPL-3.0. The makers of the game did not approve it. The banner picture was made with AI. The other pictures show the mod in the game.</p></footer>
+<script>
+const $=s=>document.querySelector(s),stage=$("#stage"),press=(box,b)=>box.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x==b));
+document.querySelectorAll("#shots button").forEach(b=>b.style.backgroundImage=`url(${b.dataset.s}-sbs.jpg)`);
+$("#modes").onclick=e=>{const b=e.target.closest("button");if(b){stage.className=b.dataset.m;$("#pop").disabled=b.dataset.m=="pair";press($("#modes"),b)}};
+$("#shots").onclick=e=>{const b=e.target.closest("button");if(!b)return;const f=b.dataset.s+"-sbs.jpg";stage.querySelectorAll("img").forEach(i=>i.src=f);$("#open").href=f;press($("#shots"),b)};
+$("#pop").oninput=e=>stage.style.setProperty("--d",e.target.value);
+</script></body></html>
