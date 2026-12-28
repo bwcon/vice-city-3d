@@ -8,9 +8,9 @@
 
 **Play the story mode of Vice City in side-by-side or top-and-bottom 3D, on AR glasses, a 3D TV or a 3D projector.** You do not need a headset.
 
-**[⬇ Download](https://github.com/bwcon/vice-city-3d/releases)** · [Install](#install) · [Recommended settings](#recommended-settings) · [Keys](#keys) · [Problems](#problems)
+**[⬇ Download](https://github.com/bwcon/vice-city-3d/releases)** · [Install](#install) · [Recommended settings](#recommended-settings) · [Keys](#keys) · [Problems](#problems) · [Thank you](#thank-you)
 
-🌴 **[Check out my other mods here](https://bwcon.github.io/vcmods/)**
+🌴 **[See the mod in 3D on its page](https://bwcon.github.io/vice-city-3d/)** · **[Check out my other mods here](https://bwcon.github.io/vcmods/)**
 
 > [!IMPORTANT]
 > **3D does not work with frame generation, Frame Warp or HDR.** While 3D is on, the mod turns off DLSS frame generation. The native engine of Tequila also starts without the other three: Frame Warp, HDR, and FSR or XeSS frame generation. In all other programs, turn these three off yourself. The mod does not change your saved settings.
@@ -146,10 +146,32 @@ You need Rust on Windows. `cargo test` runs without the game. `S3D_GAME=<path of
 
 ## Thank you
 
-- **VI-vr-port** by dariulone and the people who work on it. It found the places in the game and the order for drawing the second eye. This mod stands on that work.
-- **Vodka, Vodka Continued, Tequila and Larp More Better**, which run the game and load the mods. The look of the menu comes from Vodka.
+This mod exists because other people shared their work. Thank you to all of them, and to everybody who helped on these projects.
 
-All credits and licenses are in [THIRD_PARTY.md](THIRD_PARTY.md).
+**Their code or work is in the mod**
+
+- **[VI-vr-port](https://git.gtahub.st/dariulone/VI-vr-port)** by **dariulone**. It found the places in the game and the order for drawing the second eye. This mod stands on that work.
+- **[Vodka](https://git.gtahub.st/github/git.vodka.build--skuza--vodka)** by **skuza**. The look of the menu comes from it.
+- **[Archivo](https://github.com/Omnibus-Type/Archivo)** by **Omnibus-Type**, the font of the menu.
+
+**They run the game and load the mod**
+
+- **[Tequila](https://github.com/recompdev/tequila)** by **recompdev** and **Xmarc**. Its native engine stands on **Hustler** by CoinTosser and **Darner** by TrustNo1.
+- **[Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued)**, which keeps Vodka alive.
+- **[Larp More Better](https://github.com/larp-more-better/larp-more-better)**.
+
+**They showed the way**
+
+- **[larp-vr](https://github.com/egaliTechnology/larp-vr)** by **egaliTechnology**. My first test versions of the 3D ran on it.
+- **[UU3D](https://github.com/oneup03/UU3D)** by **oneup03**. Depth as a part of the screen's width, and a limit for the pop-out.
+- **[3DMigoto](https://github.com/bo3b/3Dmigoto)** by **Chiri**, **bo3b** and **DarkStarSword**, and the **[3d-fixes](https://github.com/DarkStarSword/3d-fixes)**. The crosshair at the distance of its target, and the automatic convergence.
+
+**They show in both eyes**
+
+- **[ViceHook](https://github.com/0x000NULL/vicehook)** by **Ethan Aldrich**, which loads many other mods.
+- **[ReShade](https://reshade.me)** by **crosire**.
+
+All licenses are in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## License
 
