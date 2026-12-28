@@ -341,7 +341,7 @@ mod tests {
     #[test]
     fn values_stay_clear_of_their_sliders_and_keys() {
         let row = |name: &str, value: &str, keys: &str| Value { name: name.into(), value: value.into(), fraction: Some(0.5), keys: keys.into() };
-        let notice = Notice::Values { brand: "TEQUILA".into(), note: "Iron sights".into(), values: vec![row("Depth", "10.00 %", "Ctrl+F3 / F4"), row("Convergence", "25.00 m", "Ctrl+F5 / F6")] };
+        let notice = Notice::Values { brand: "VICE CITY".into(), note: "Iron sights".into(), values: vec![row("Depth", "10.00 %", "Ctrl+F3 / F4"), row("Convergence", "25.00 m", "Ctrl+F5 / F6")] };
         let layout = notice.layout(1280.0);
         let end = |l: &Line| l.at.x + text::measure(&l.text, l.style);
         for (line, (slider, _)) in layout.lines[1..].chunks(3).zip(&layout.sliders) {

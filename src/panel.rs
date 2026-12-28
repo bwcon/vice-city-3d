@@ -4,7 +4,7 @@
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use look::notice::Value;
@@ -118,15 +118,8 @@ fn closer(s: &Settings) -> Option<String> {
     (now < s.at(moment::now()).1 * 0.97).then(|| format!("{now:.2} m"))
 }
 
-/// The name beside the 3D mark: of the runner that the game runs in.
-fn runner() -> String {
-    static NAME: LazyLock<String> = LazyLock::new(|| {
-        let exe = std::env::current_exe().unwrap_or_default();
-        let name = exe.file_stem().unwrap_or_default().to_string_lossy().to_uppercase();
-        if ["TEQUILA", "VODKA"].contains(&name.as_str()) { name } else { "VICE CITY".into() }
-    });
-    NAME.clone()
-}
+/// The name before the 3D mark.
+const NAME: &str = "VICE CITY";
 
 /// Pictures a second, each for both eyes, over the last second.
 fn rate() -> Option<f32> {
@@ -179,7 +172,7 @@ fn menu(s: &Settings, chosen: usize, fps: Option<f32>) -> SettingsView {
     let hint = |keys: &[&str], action: &str| KeyHint { keys: keys.iter().map(|k| k.to_string()).collect(), action: action.into() };
     let (headline, tip) = if s.fast { ("Fast 3D", "One picture for both eyes") } else { ("Full 3D", "Two pictures, one for each eye") };
     let mut view = SettingsView {
-        brand: runner(),
+        brand: NAME.into(),
         version: concat!("VICE CITY 3D ", env!("CARGO_PKG_VERSION")).into(),
         tabs: Vec::new(),
         tab: 0,
@@ -322,7 +315,7 @@ pub fn draw() {
     let wanted = if is_open() {
         Some(Shown::Menu(menu(&s, ROW.load(Ordering::Relaxed), rate())))
     } else {
-        note.as_ref().map(|n| Shown::Note(Notice::Values { brand: runner(), note: whose(&s).into(), values: n.0.clone() }))
+        note.as_ref().map(|n| Shown::Note(Notice::Values { brand: NAME.into(), note: whose(&s).into(), values: n.0.clone() }))
     };
     drop(note);
     let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
@@ -397,9 +390,9 @@ mod tests {
         let mut s = FIRST;
         (s.strength, s.convergence) = (0.0407, 4.04);
         let value = |name: &str, value: &str, fraction, keys: &str| Value { name: name.into(), value: value.into(), fraction, keys: keys.into() };
-        let note = |values| Shown::Note(Notice::Values { brand: "TEQUILA".into(), note: "Iron sights".into(), values });
+        let note = |values| Shown::Note(Notice::Values { brand: NAME.into(), note: "Iron sights".into(), values });
         let mut all: Vec<(String, Shown)> = (0..LINES.len())
-            .map(|i| (format!("menu-{i}"), Shown::Menu(SettingsView { brand: "TEQUILA".into(), ..menu(&s, i, Some(41.0)) })))
+            .map(|i| (format!("menu-{i}"), Shown::Menu(menu(&s, i, Some(41.0)))))
             .collect();
         for (_, shown) in &all {
             let Shown::Menu(view) = shown else { unreachable!() };

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- The menu and the notes say "Vice City 3D" in each program that runs the game, not the name of that program.
+
 ## 1.0.0
 
 The first public version.

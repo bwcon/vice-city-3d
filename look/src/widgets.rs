@@ -84,13 +84,13 @@ pub fn logo(canvas: &mut Canvas, theme: &Theme, at: Point, size: f32) {
 
 const BRAND: Face = Face::ItalicBlack;
 
-/// The mark and the runner's name beside it: "3D TEQUILA". The mark is `size` wide.
+/// The name and the mark behind it: "VICE CITY 3D". The mark is `size` wide.
 pub fn brand(canvas: &mut Canvas, theme: &Theme, at: Point, size: f32, name: &str) {
-    // The mark is wider than its square: its left edge is at `at`.
-    let wide = text::measure("3D", TextStyle::new(BRAND, size * 0.95));
-    logo(canvas, theme, Point::new(at.x + (wide - size) / 2.0 + size * 0.06, at.y), size);
     let style = TextStyle::new(BRAND, size * 0.62);
-    canvas.text(Point::new(at.x + wide + size * 0.26, text::baseline(at.y + size / 2.0, style)), name, style, theme.fg);
+    canvas.text(Point::new(at.x, text::baseline(at.y + size / 2.0, style)), name, style, theme.fg);
+    // The mark is wider than its square, and its left colour stands out.
+    let wide = text::measure("3D", TextStyle::new(BRAND, size * 0.95));
+    logo(canvas, theme, Point::new(at.x + text::measure(name, style) + size * 0.26 + (wide - size) / 2.0, at.y), size);
 }
 
 const CAP_STYLE: TextStyle = TextStyle::new(Face::SemiBold, 12.0);

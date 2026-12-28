@@ -24,7 +24,7 @@ fn page() -> SettingsView {
     });
     rows.extend(vec![setting("Sun shadows", Control::Switch(true)); 12]);
     SettingsView {
-        brand: "TEQUILA".into(),
+        brand: "VICE CITY".into(),
         version: "0.7.8".into(),
         tabs: ["Graphics", "Display", "Controls", "Key bindings", "Advanced"].map(String::from).into(),
         tab: 0,

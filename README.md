@@ -133,6 +133,7 @@ Iron sights and cutscenes have their own depth and convergence. To change them, 
 
 - **The picture is slow:** see [If you want more speed](#recommended-settings). Full 3D draws everything twice.
 - **You see double or torn pictures:** if you started the game with 3D off, start it again with 3D on. The mod then turns off DLSS frame generation. Turn off Frame Warp and all other frame generation yourself.
+- **You use ViceHook:** its notifications, and the menus of its mods, draw on top of the 3D picture. They are in both eyes, flat at the depth of the screen. I tested this in Tequila.
 - **You use ReShade:** its menu and its effects are in each eye. Effects that use the depth of the picture can be wrong in 3D. If the picture is wrong, turn those effects off first.
 - **The shadows flicker:** make sure that Ray Reconstruction is on. In Tequila native, the line `raw_shadows=1` in `s3d.ini` must be there too.
 - **The markers and the crosshair have no depth:** turn off HDR.
