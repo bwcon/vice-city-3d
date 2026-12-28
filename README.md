@@ -154,22 +154,24 @@ This mod exists because other people shared their work. Thank you to all of them
 - **[Vodka](https://git.gtahub.st/github/git.vodka.build--skuza--vodka)** by **skuza**. The look of the menu comes from it.
 - **[Archivo](https://github.com/Omnibus-Type/Archivo)** by **Omnibus-Type**, the font of the menu.
 
+**The old school 3D veterans**
+
+- **[3DMigoto](https://github.com/bo3b/3Dmigoto)** by **Chiri**, **bo3b** and **DarkStarSword**, with **Flugan**, **helifax**, **mike_ar69**, **llyzs**, **ColAngel**, **DHR**, **Schwing** and **davegl1234**. The crosshair at the distance of its target and the automatic convergence follow their ideas.
+- The **[3d-fixes](https://github.com/DarkStarSword/3d-fixes)** by **DarkStarSword**, and everybody at **[Helix Mod](https://helixmod.blogspot.com)** who repaired games for 3D, one shader at a time.
+- **[VRto3D](https://github.com/oneup03/VRto3D)** by **oneup03**, which brings VR games to 3D TVs, projectors and glasses.
+- **[UU3D](https://github.com/oneup03/UU3D)**, also by **oneup03**. Depth as a part of the screen's width, and a limit for the pop-out.
+
 **They run the game and load the mod**
 
 - **[Tequila](https://github.com/recompdev/tequila)** by **recompdev** and **Xmarc**. Its native engine stands on **Hustler** by CoinTosser and **Darner** by TrustNo1.
 - **[Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued)**, which keeps Vodka alive.
 - **[Larp More Better](https://github.com/larp-more-better/larp-more-better)**.
 
-**They showed the way**
+**More help on the way**
 
 - **[larp-vr](https://github.com/egaliTechnology/larp-vr)** by **egaliTechnology**. My first test versions of the 3D ran on it.
-- **[UU3D](https://github.com/oneup03/UU3D)** by **oneup03**. Depth as a part of the screen's width, and a limit for the pop-out.
-- **[3DMigoto](https://github.com/bo3b/3Dmigoto)** by **Chiri**, **bo3b** and **DarkStarSword**, and the **[3d-fixes](https://github.com/DarkStarSword/3d-fixes)**. The crosshair at the distance of its target, and the automatic convergence.
-
-**They show in both eyes**
-
-- **[ViceHook](https://github.com/0x000NULL/vicehook)** by **Ethan Aldrich**, which loads many other mods.
-- **[ReShade](https://reshade.me)** by **crosire**.
+- **[ViceHook](https://github.com/0x000NULL/vicehook)** by **Ethan Aldrich**, which loads many other mods. They show in both eyes.
+- **[ReShade](https://reshade.me)** by **crosire**. It shows in both eyes too.
 
 All licenses are in [THIRD_PARTY.md](THIRD_PARTY.md).
 

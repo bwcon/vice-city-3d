@@ -8,6 +8,6 @@ The license texts are in the folder `licenses`.
 - windows-rs, iced-x86, ttf-parser, lazy_static and the Rust standard library, MIT, see `licenses/MIT.txt`.
 - ab_glyph, ab_glyph_rasterizer and owned_ttf_parser, Apache License 2.0, see `licenses/Apache-2.0.txt`.
 
-Ideas came from UU3D (https://github.com/oneup03/UU3D), 3DMigoto (https://github.com/bo3b/3Dmigoto) and 3d-fixes (https://github.com/DarkStarSword/3d-fixes). The mod contains no code from these three. The first test versions ran on larp-vr (https://github.com/egaliTechnology/larp-vr).
+Ideas came from UU3D (https://github.com/oneup03/UU3D), VRto3D (https://github.com/oneup03/VRto3D), 3DMigoto (https://github.com/bo3b/3Dmigoto) and 3d-fixes (https://github.com/DarkStarSword/3d-fixes). The mod contains no code from these four. The first test versions ran on larp-vr (https://github.com/egaliTechnology/larp-vr).
 
 The libraries are inside `vice_city_3d.dll`, unchanged. The mod contains no game files.
