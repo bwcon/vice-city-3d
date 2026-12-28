@@ -39,7 +39,7 @@ This picture is in **cross-eyed 3D**. Cross your eyes until the two dots become 
 
   | Program | Tested version | Notes |
   |---|---|---|
-  | [Tequila](https://github.com/recompdev/tequila), native engine | 0.7.2 | Recommended: the best picture and the best speed |
+  | Tequila, native engine | 0.7.2 | Recommended: the best picture and the best speed |
   | Vodka Continued, normal renderer | 1.1.3 | Its native renderer does not load mods |
   | Larp More Better | 0.8.1 | |
 
@@ -171,13 +171,13 @@ This mod exists because other people shared their work. Thank you to all of them
 
 **They run the game and load the mod**
 
-- **[Tequila](https://github.com/recompdev/tequila)** by **recompdev** and **Xmarc**. Its native engine stands on **Hustler** by CoinTosser and **Darner** by TrustNo1.
+- **Tequila** by **recompdev** and **Xmarc**. Its native engine stands on **Hustler** by CoinTosser and **Darner** by TrustNo1.
 - **Vodka Continued**, which keeps Vodka alive.
-- **[Larp More Better](https://github.com/larp-more-better/larp-more-better)**.
+- **Larp More Better**.
 
 **More help on the way**
 
-- **[larp-vr](https://github.com/egaliTechnology/larp-vr)** by **egaliTechnology**. My first test versions of the 3D ran on it.
+- **larp-vr** by **egaliTechnology**. My first test versions of the 3D ran on it.
 - **[ViceHook](https://github.com/0x000NULL/vicehook)** by **Ethan Aldrich**, which loads many other mods. They show in both eyes.
 - **[ReShade](https://reshade.me)** by **crosire**. It shows in both eyes too.
 
