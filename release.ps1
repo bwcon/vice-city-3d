@@ -1,7 +1,7 @@
 # Builds the add-on without the paths of this computer in it, and makes dist\ViceCity3D-<version>.zip.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$playing = Get-Process larp, larp-znver5, vodka, vodka-continued, vodka-native, hustler, tequila -ErrorAction SilentlyContinue
+$playing = Get-Process larp, larp-znver5, vodka, vodka-continued, vodka-native, hustler, tequila, suspect-native -ErrorAction SilentlyContinue
 if ($playing) { throw "The game runs: $($playing.Name -join ', ')" }
 
 $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "(.+)"').Groups[1].Value

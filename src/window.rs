@@ -15,7 +15,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, 
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, w};
 
-use crate::{change, log, moment, overlays, panel, panes, save, screen, set_fast, settings, squeezed, twice};
+use crate::{change, interface, log, logo, moment, overlays, panel, panes, save, screen, set_fast, settings, squeezed, twice};
 
 /// Where a point of ours lies in the game's window. Each half of ours holds the whole picture. What is
 /// `narrow` times narrower in ours, around the middle, is found where the game has it.
@@ -41,7 +41,9 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LP
                 if GetClientRect(window, &mut ours).is_ok() && GetClientRect(screen::game_window(), &mut game).is_ok() {
                     let at = (l.0 as i16 as i32, (l.0 >> 16) as i16 as i32);
                     let narrow = if panes::menu() { squeezed::wider() as i32 } else { 1 };
-                    let (x, y) = in_game(at, (ours.right, ours.bottom), (game.right, game.bottom), settings().stacked, narrow);
+                    let [left, top, wide, high] = interface::middle((game.right as u32, game.bottom as u32)).map_or([0, 0, game.right, game.bottom], |m| m.map(|n| n as i32));
+                    let (x, y) = in_game(at, (ours.right, ours.bottom), (wide, high), settings().stacked, narrow);
+                    let (x, y) = (left + x, top + y);
                     let _ = PostMessageW(Some(screen::game_window()), message, w, LPARAM((y as isize) << 16 | (x as isize & 0xFFFF)));
                 }
                 LRESULT(0)
@@ -70,6 +72,9 @@ fn screen_area(game: HWND) -> RECT {
         }
         (!wide).into()
     }
+    if SAME.load(Ordering::Relaxed) {
+        return RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
+    }
     let mut found = RECT::default();
     // SAFETY: plain queries; `found` lives as long as the call.
     unsafe {
@@ -90,8 +95,61 @@ pub fn in_front() -> bool {
     }
 }
 
+/// Where the game's window is, if it has no frame.
+fn bare(game: HWND) -> Option<RECT> {
+    let (mut at, mut size) = (RECT::default(), RECT::default());
+    // SAFETY: plain queries.
+    unsafe {
+        GetWindowRect(game, &mut at).ok()?;
+        GetClientRect(game, &mut size).ok()?;
+    }
+    // (With a frame around it, it is not the whole screen's.)
+    ((at.right - at.left, at.bottom - at.top) == (size.right, size.bottom)).then_some(at)
+}
+
+/// Makes the game's window as large as its picture, if that lies in the middle of black: other mods draw over the
+/// whole window, and in half of ours that would be half as large. Gives where the window was.
+/// (The picture is found in both cases, so a runner that puts its window back does no harm.)
+fn shrink(game: HWND) -> Option<RECT> {
+    let was = bare(game)?;
+    let (wide, high) = (was.right - was.left, was.bottom - was.top);
+    let [x, y, w, h] = interface::middle((wide as u32, high as u32))?.map(|n| n as i32);
+    // SAFETY: a plain call about the game's window, which does not wait for its thread.
+    unsafe { SetWindowPos(game, None, was.left + x, was.top + y, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS).ok()? };
+    log(&format!("window: the game's was {wide}x{high}, now {w}x{h} as its picture"));
+    Some(was)
+}
+
+/// Where a window at `at` goes that has the shape of a squeezed picture: as wide as that is shown, about the same middle.
+fn widened(at: &RECT, picture: (u32, u32), wider: i32) -> Option<RECT> {
+    let (w, h) = (at.right - at.left, at.bottom - at.top);
+    let [across, down] = [i64::from(w) * i64::from(picture.1), i64::from(h) * i64::from(picture.0)];
+    let more = w * (wider - 1);
+    (wider > 1 && across > 0 && (across - down).abs() * 100 <= across).then(|| RECT { left: at.left - more / 2, right: at.right + more - more / 2, ..*at })
+}
+
+/// Tequila gives its window the shape of its pictures, also of squeezed ones. Other mods lay out their menus for the
+/// window, so it gets the shape in which the pictures are seen. (Each time: Tequila does it again if the screen
+/// changes. With 3D off it stays, for Windows then stretches the picture to it.)
+fn widen(game: HWND) {
+    let wider = squeezed::wider() as i32;
+    if wider == 1 {
+        return;
+    }
+    let Some((was, new)) = bare(game).and_then(|was| Some((was, widened(&was, interface::picture(), wider)?))) else { return };
+    let [from, to] = [was, new].map(|r| (r.right - r.left, r.bottom - r.top));
+    // SAFETY: a plain call about the game's window, which does not wait for its thread.
+    let done = unsafe { SetWindowPos(game, None, new.left, new.top, to.0, to.1, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if !SAID.swap(true, Ordering::Relaxed) {
+        log(&format!("window: the game's was {}x{}, now {}x{} as its picture is seen: {done:?}", from.0, from.1, to.0, to.1));
+    }
+}
+
 /// For the test without the game, whose window has no focus.
 pub static ALWAYS: AtomicBool = AtomicBool::new(false);
+/// For the test of the pictures: our window is as large on each screen.
+pub static SAME: AtomicBool = AtomicBool::new(false);
 
 /// 3D can not work in this run.
 pub static GIVEN_UP: AtomicBool = AtomicBool::new(false);
@@ -191,6 +249,8 @@ pub fn run() {
         let instance = GetModuleHandleW(None).unwrap_or_default().into();
         let class = WNDCLASSW { lpfnWndProc: Some(procedure), hInstance: instance, lpszClassName: w!("vice-city-3d"), ..Default::default() };
         RegisterClassW(&class);
+        // Nobody sees this one. Other mods take the largest window without an owner for the game's, so ours has one.
+        let owner = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("STATIC"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance), None).ok();
         let made = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
             class.lpszClassName,
@@ -200,7 +260,7 @@ pub fn run() {
             0,
             0,
             0,
-            None,
+            owner,
             None,
             Some(instance),
             None,
@@ -208,7 +268,10 @@ pub fn run() {
         let Ok(window) = made else { return log("no window for the 3D picture") };
         screen::OUR_WINDOW.store(window.0 as isize, Ordering::Release);
         let (mut keys, mut looked, mut shown, mut taken) = (Keys::default(), Instant::now(), false, None);
+        // The game's window that was made smaller, and where it was. (Once: a runner that puts it back has its way.)
+        let mut shrunk: Option<(HWND, RECT)> = None;
         let mut overlays = overlays::Overlays::new(window);
+        let mut logo = logo::Logo::new(settings().on && settings().logo);
         loop {
             let mut message = MSG::default();
             while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
@@ -228,7 +291,13 @@ pub fn run() {
                 panel::draw();
                 let area = screen_area(game);
                 let show = wanted(game, &area);
+                if show && shrunk.is_none_or(|(window, _)| window != game) {
+                    shrunk = shrink(game).map(|was| (game, was));
+                } else if !settings().on && let Some((window, was)) = shrunk.take() {
+                    let _ = SetWindowPos(window, None, was.left, was.top, was.right - was.left, was.bottom - was.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                }
                 if show {
+                    widen(game);
                     // The game's window can put itself on top again, so this is said each time.
                     let _ = SetWindowPos(
                         window,
@@ -239,11 +308,16 @@ pub fn run() {
                         area.bottom - area.top,
                         SWP_NOACTIVATE | SWP_SHOWWINDOW,
                     );
-                    overlays.look(game, settings().stacked);
+                    if logo.is_shown() {
+                        overlays.hide();
+                    } else {
+                        overlays.look(game, settings().stacked);
+                    }
                 } else if shown {
                     let _ = ShowWindow(window, SW_HIDE);
                     overlays.hide();
                 }
+                logo.look(window, &area, show, twice::WORLD.load(Ordering::Relaxed));
                 shown = show;
                 screen::SHOWN.store(show, Ordering::Release);
             }
@@ -254,7 +328,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::in_game;
+    use super::{RECT, in_game, widened};
 
     #[test]
     fn the_mouse_points_at_the_same_thing_in_each_half() {
@@ -265,5 +339,19 @@ mod tests {
         // Tequila's menu is narrower than it thinks: its left edge, its middle, and beside it.
         assert_eq!([720, 960, 100].map(|x| in_game((x, 540), (3840, 1080), (960, 1080), false, 2).0), [240, 480, 0]);
         assert_eq!(in_game((960, 810), (1920, 1080), (1920, 1080), true, 1), (960, 540));
+    }
+
+    #[test]
+    fn a_window_gets_the_shape_in_which_a_squeezed_picture_is_seen() {
+        let rect = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let half = |at| widened(&at, (960, 1080), 2);
+        // Glasses, one screen, and one that is higher than the picture.
+        assert_eq!(half(rect(1440, 0, 2400, 1080)), Some(rect(960, 0, 2880, 1080)));
+        assert_eq!(half(rect(480, 0, 1440, 1080)), Some(rect(0, 0, 1920, 1080)));
+        assert_eq!(half(rect(960, 0, 2880, 2160)), Some(rect(0, 0, 3840, 2160)));
+        // It has it, it is as wide as the glasses, nobody said how large the picture is, or that is not squeezed.
+        assert_eq!([rect(960, 0, 2880, 1080), rect(0, 0, 3840, 1080)].map(half), [None; 2]);
+        assert_eq!(widened(&rect(1440, 0, 2400, 1080), (0, 0), 2), None);
+        assert_eq!(widened(&rect(0, 0, 1920, 1080), (1920, 1080), 1), None);
     }
 }

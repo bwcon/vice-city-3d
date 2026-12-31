@@ -47,6 +47,30 @@ thread_local! {
 }
 /// The interface that a present left out.
 static LEFT_OUT: Mutex<Option<(ID3D12Resource, DXGI_FORMAT)>> = Mutex::new(None);
+/// Where the last present laid the picture (left, top, width, height), and the size of the window it did that in.
+static LAID: Mutex<([u32; 4], (u32, u32))> = Mutex::new(([0; 4], (0, 0)));
+
+/// The picture in the middle of a window of another shape, with black beside it: SUSPECT makes its window as
+/// large as the screen, and glasses in their 3D mode are two pictures wide. `None`: it fills the window, or
+/// nobody said where it lies.
+// (`window::shrink` then makes the window as large as the picture.)
+pub fn middle(window: (u32, u32)) -> Option<[u32; 4]> {
+    let mut last = LAID.lock().unwrap_or_else(|e| e.into_inner());
+    last.1 = window;
+    in_middle(last.0, window)
+}
+
+/// The size of the pictures in the last present. Nothing: nobody said.
+pub fn picture() -> (u32, u32) {
+    let [_, _, w, h] = LAID.lock().unwrap_or_else(|e| e.into_inner()).0;
+    (w, h)
+}
+
+fn in_middle(laid: [u32; 4], window: (u32, u32)) -> Option<[u32; 4]> {
+    let [x, y, w, h] = laid;
+    let even = |at: u32, n: u32, all: u32| n > 0 && at.checked_add(n).and_then(|end| all.checked_sub(end)).is_some_and(|rest| rest.abs_diff(at) <= 1);
+    ((x, y) != (0, 0) && even(x, w, window.0) && even(y, h, window.1)).then_some(laid)
+}
 
 /// Hears from now on how the presents of `queue`'s device are drawn.
 pub fn install(queue: &ID3D12CommandQueue) -> Result<()> {
@@ -136,16 +160,17 @@ pub const PRESENT_NUMBERS: usize = 17;
 const MOST_NUMBERS: usize = 32;
 
 /// The numbers without the interface, if they are a present's that lays it over the picture as it is.
-// ponytail: with HDR, a radar moved by the runner or black bars, it stays in the picture, as far as the
+// ponytail: with HDR, a radar moved by the runner or other black bars, it stays in the picture, as far as the
 // horizon. Do here what `screen.hlsl` does if somebody plays so.
-fn without(given: &[u32; PRESENT_NUMBERS]) -> Option<[u32; PRESENT_NUMBERS]> {
+/// (`screen` takes a picture `in_the_middle` without the black.)
+fn without(given: &[u32; PRESENT_NUMBERS], in_the_middle: bool) -> Option<[u32; PRESENT_NUMBERS]> {
     const LAID_OVER: u32 = 1;
     let plain = given[1] == given[0].wrapping_add(1)
         && given[2] == LAID_OVER
         && given[3] == 0
         && given[7] == 1f32.to_bits()
         && given[8] == 0
-        && given[10..12] == [0, 0]
+        && (given[10..12] == [0, 0] || in_the_middle)
         && given[12] == 1f32.to_bits();
     let mut less = *given;
     less[2] = 0;
@@ -163,11 +188,23 @@ unsafe extern "system" fn numbers(this: *mut c_void, parameter: u32, count: u32,
         if (panes::NUMBERS..=MOST_NUMBERS).contains(&(count as usize)) && (parameter, offset) == (0, 0) && screen::shows()
             && let Some(moved) = panes::numbers(this, std::slice::from_raw_parts(from.cast::<u32>(), count as usize))
         {
-            return original(this, parameter, count, moved.as_ptr().cast(), offset);
+            let mut all = [0u32; MOST_NUMBERS];
+            std::ptr::copy_nonoverlapping(from.cast::<u32>(), all.as_mut_ptr(), count as usize);
+            all[0] = moved;
+            return original(this, parameter, count, all.as_ptr().cast(), offset);
         }
-        if (PRESENT_NUMBERS..=MOST_NUMBERS).contains(&(count as usize)) && (parameter, offset) == (0, 0) && settings().hud && screen::shows() {
+        if (PRESENT_NUMBERS..=MOST_NUMBERS).contains(&(count as usize)) && (parameter, offset) == (0, 0) && screen::shows() {
             let given = from.cast::<[u32; PRESENT_NUMBERS]>().read_unaligned();
-            let less = without(&given);
+            let mut in_the_middle = false;
+            if given[1] == given[0].wrapping_add(1) {
+                let mut last = LAID.lock().unwrap_or_else(|e| e.into_inner());
+                last.0 = [given[10], given[11], given[4], given[5]].map(|n| f32::from_bits(n) as u32);
+                in_the_middle = in_middle(last.0, last.1).is_some();
+            }
+            if !settings().hud {
+                return original(this, parameter, count, from, offset);
+            }
+            let less = without(&given, in_the_middle);
             say(less.is_some(), std::slice::from_raw_parts(from.cast::<u32>(), count as usize));
             let (texture, format) = LAST.get();
             if let Some(less) = less
@@ -864,15 +901,32 @@ mod tests {
         let present = [6, 7, 1, 0, 1920f32.to_bits(), 1080f32.to_bits(), one, one, 0, 0, 0, 0, one, 0, 0, 203f32.to_bits(), 0];
         let mut less = present;
         less[2] = 0;
-        assert_eq!(without(&present), Some(less));
-        assert_eq!(without(&less), None, "there is none");
+        assert_eq!(without(&present, false), Some(less));
+        assert_eq!(without(&less, false), None, "there is none");
         // As Tequila 0.7.2 gave them in the game: three more follow, for the tint.
         let game = [0, 1, 1, 0, 0x44f00000, 0x44870000, 0x3f800000, 0x3f800000, 0, 0, 0, 0, 0x3f800000, 0, 0, 0x434b0000, 0];
-        assert!(without(&game).is_some_and(|less| less[2] == 0));
+        assert!(without(&game, false).is_some_and(|less| less[2] == 0));
+        // As SUSPECT 3.1.1 gave them in the game, in a window as wide as two pictures.
+        let mut game = game;
+        game[10] = 0x44700000;
+        assert_eq!(without(&game, false), None);
+        assert!(without(&game, true).is_some_and(|less| less[2] == 0 && less[10] == game[10]));
         for (i, other) in [(1, 9), (2, 5), (3, one), (7, 0.75f32.to_bits()), (8, one), (10, one), (12, 2f32.to_bits())] {
             let mut given = present;
             given[i] = other;
-            assert_eq!(without(&given), None, "{i}");
+            assert_eq!(without(&given, false), None, "{i}");
+        }
+    }
+
+    #[test]
+    fn only_a_picture_in_the_middle_is_cut_out() {
+        let glasses = (3840, 1080);
+        assert_eq!(in_middle([960, 0, 1920, 1080], glasses), Some([960, 0, 1920, 1080]));
+        assert_eq!(in_middle([440, 0, 2560, 1440], (3440, 1440)), Some([440, 0, 2560, 1440]));
+        assert_eq!(in_middle([0, 60, 1920, 1080], (1920, 1200)), Some([0, 60, 1920, 1080]));
+        // It fills the window; it is to be made larger; it lies at a side; it is larger; nobody said.
+        for laid in [[0, 0, 3840, 1080], [0, 0, 1920, 1080], [100, 0, 1920, 1080], [960, 0, 3840, 1080], [u32::MAX; 4], [0; 4]] {
+            assert_eq!(in_middle(laid, glasses), None, "{laid:?}");
         }
     }
 

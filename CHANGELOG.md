@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.2
+
+New:
+
+- The mod now works in SUSPECT Native. I tested version 3.2.2. While 3D is on, the mod turns off its frame generation, Frame Warp, HDR and Reflex. Your saved settings do not change.
+- In SUSPECT Native, a full screen window on 3D glasses is twice as wide as the picture. The mod makes that window as large as the picture, so the notes and menus of other mods keep their full size.
+- A short 3D logo with sound plays once while the game loads. Escape, Space, Enter or a click skips it. You can turn it off in the menu, or with `logo=0` in `s3d.ini`.
+
+Repaired:
+
+- A white box with a blue icon does not flash in the middle of the screen any more. It showed for a moment when ViceHook hid its window.
+- The eyes do not swap any more after the game loads or after a menu.
+- At night, lamps do not shine for a moment without their shadows in the right eye. I saw this in SUSPECT Native.
+- The rooms behind some windows are not drawn twice in the right eye any more. In SUSPECT Native they were too bright in that eye.
+- Picture width Half works again in Tequila 1.0.0 and later. The mod took its native engine for the classic one, so each eye had the full width and the game was slower.
+- With Half in Tequila 1.0.0 and later, the menus and notes of ViceHook use all of the picture, and the menus of Tequila are not twice too wide.
+- On 3D glasses, the menu of ViceMenu has its full width. It was half as wide, because ViceMenu measured the window of this mod.
+
 ## 1.0.1
 
 - The menu and the notes say "Vice City 3D" in each program that runs the game, not the name of that program.

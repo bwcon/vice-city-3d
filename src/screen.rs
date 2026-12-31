@@ -230,6 +230,22 @@ unsafe extern "system" fn present1(this: *mut c_void, interval: u32, flags: u32,
     around(this, flags, || unsafe { std::mem::transmute::<usize, Present1>(PRESENT1.load(Ordering::Acquire))(this, interval, flags, how) })
 }
 
+/// Waits until the runner has shown the pictures that it still had, and gives how many came.
+pub fn settle() -> u64 {
+    // Three pictures at 30 a second. (Each that comes begins the time anew.)
+    const QUIET: Duration = Duration::from_millis(100);
+    let (before, begun) = (presents(), Instant::now());
+    let (mut last, mut since) = (before, begun);
+    while since.elapsed() < QUIET && begun.elapsed() < Duration::from_secs(1) {
+        std::thread::sleep(Duration::from_millis(1));
+        let now = presents();
+        if now != last {
+            (last, since) = (now, Instant::now());
+        }
+    }
+    last - before
+}
+
 /// Waits until the card is done with all that the title gave it for this pass.
 pub fn wait_for_card(limit: Duration) -> bool {
     let mut queues = std::mem::take(&mut *BUSY.lock().unwrap_or_else(|e| e.into_inner()));
@@ -677,7 +693,11 @@ impl Card {
     fn take(&mut self, chain: &IDXGISwapChain3, pass: Option<u32>, face: Option<(ID3D12Resource, DXGI_FORMAT)>, sheets: Option<panes::Sheets>) -> Result<()> {
         // SAFETY: the back buffer of the live chain, used in this call only.
         let buffer: ID3D12Resource = unsafe { chain.GetBuffer(chain.GetCurrentBackBufferIndex())? };
-        let desc = unsafe { buffer.GetDesc() };
+        let mut desc = unsafe { buffer.GetDesc() };
+        let middle = interface::middle((desc.Width as u32, desc.Height));
+        if let Some([_, _, w, h]) = middle {
+            (desc.Width, desc.Height) = (w.into(), h);
+        }
         self.make_eyes(&desc)?;
         let shows = pass != Some(0) && self.make_out()?;
 
@@ -693,7 +713,18 @@ impl Card {
             let eyes = self.eyes.as_ref().unwrap();
             let eye = &eyes.pictures[pass.unwrap_or(0) as usize];
             self.list.ResourceBarrier(&[barrier(&buffer, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
-            self.list.CopyResource(eye, &buffer);
+            match middle {
+                None => self.list.CopyResource(eye, &buffer),
+                Some([x, y, w, h]) => {
+                    let whole = |of: &ID3D12Resource| D3D12_TEXTURE_COPY_LOCATION {
+                        pResource: std::mem::transmute_copy(of),
+                        Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                        Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+                    };
+                    let part = D3D12_BOX { left: x, top: y, front: 0, right: x + w, bottom: y + h, back: 1 };
+                    self.list.CopyTextureRegion(&whole(eye), 0, 0, 0, &whole(&buffer), Some(&part));
+                }
+            }
             self.list.ResourceBarrier(&[barrier(&buffer, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PRESENT)]);
             if shows {
                 let plane = interface::nearness().filter(|_| pass.is_none() && twice_wanted() && settings().fast);

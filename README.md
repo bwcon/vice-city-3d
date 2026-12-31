@@ -13,7 +13,7 @@
 🌴 **[See the mod in 3D on its page](https://bwcon.github.io/vice-city-3d/)** · **[Check out my other mods here](https://bwcon.github.io/vcmods/)**
 
 > [!IMPORTANT]
-> **3D does not work with frame generation, Frame Warp or HDR.** While 3D is on, the mod turns off DLSS frame generation. The native engine of Tequila also starts without the other three: Frame Warp, HDR, and FSR or XeSS frame generation. In all other programs, turn these three off yourself. The mod does not change your saved settings.
+> **3D does not work with frame generation, Frame Warp or HDR.** While 3D is on, the mod turns off DLSS frame generation. The native engine of Tequila and SUSPECT Native also start without the other three: Frame Warp, HDR, and FSR or XeSS frame generation. In all other programs, turn these three off yourself. The mod does not change your saved settings.
 
 ## What it does
 
@@ -39,9 +39,10 @@ This picture is in **cross-eyed 3D**. Cross your eyes until the two dots become 
 
   | Program | Tested version | Notes |
   |---|---|---|
-  | Tequila, native engine | 0.7.2 | Recommended: the best picture and the best speed |
+  | Tequila, native engine | 1.0.0 | Recommended: the best picture and the best speed |
   | Vodka Continued, normal renderer | 1.1.3 | Its native renderer does not load mods |
   | Larp More Better | 0.8.1 | |
+  | SUSPECT Native | 3.2.2 | New in 1.0.2. Set its frame rate cap to 120. The mod also turns off Reflex while 3D is on. |
 
 - An NVIDIA RTX card with DLSS on. The mod is not tested on other cards.
 - A screen that accepts side-by-side or top-and-bottom 3D.
@@ -78,7 +79,7 @@ Set these in the program that runs your game. The names can differ a little betw
 | Raw reflections | On | They go to Ray Reconstruction without another filter |
 | DLSS mode | Performance | Full 3D draws everything twice. Use Quality if your card has time left |
 | Resolution | 1920x1080 | Glasses in 3D mode show 1920x1080 for each eye |
-| Frame rate limit | 120, or no limit | The program counts each eye, so a limit of 60 gives you 30 |
+| Frame rate limit | 120, or no limit | The program counts each eye, so a limit of 60 gives you 30. The default of SUSPECT Native is 30, which gives you only 15 |
 | Motion blur, depth of field, vignette | Off | They look wrong or tiring in 3D |
 
 **If you want more speed, change these first**
@@ -129,6 +130,10 @@ For more speed, open the menu and set Picture width to Half. Then start the game
 | Ctrl+F2 | Light and shadow: each eye, or shared, which is faster but flickers |
 | Ctrl+F11 | Saves a picture into the folder `shots` |
 
+## The logo at the start
+
+While the game loads, a short 3D logo with sound plays once. If the game shows its opening film, the logo comes after the film. Escape, Space, Enter or a click skips the logo. To turn it off, open the menu and set "3D logo at the start" to off. You can also write `logo=0` in `s3d.ini`.
+
 ## Comfort
 
 The automatic convergence acts only while something large comes too far out of the screen, for example the phone. If near things look double, make the pop-out limit in the menu smaller. If it acts too often, make the limit larger.
@@ -174,6 +179,7 @@ This mod exists because other people shared their work. Thank you to all of them
 - **Tequila** by **recompdev** and **Xmarc**. Its native engine stands on **Hustler** by CoinTosser and **Darner** by TrustNo1.
 - **Vodka Continued**, which keeps Vodka alive.
 - **Larp More Better**.
+- **SUSPECT Native**, which also stands on **Hustler** and **Darner**.
 
 **More help on the way**
 

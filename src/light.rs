@@ -16,7 +16,8 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::time::Duration;
 
 use windows::Win32::System::Diagnostics::Debug::ReadProcessMemory;
 use windows::Win32::System::Threading::GetCurrentProcess;
@@ -74,8 +75,8 @@ macro_rules! maker {
 enum Recipe {
     /// Name, description, colour it is cleared to, numbers by place, and the last argument's number.
     Target { ex: bool, name: u64, form: [u8; 16], clear: [u8; 16], numbers: [usize; 3], last: Option<u32> },
-    /// Count, stride, flags, usage, three switches; whether it starts as nought.
-    Buffer { numbers: [usize; 7], nought: bool },
+    /// Count, stride, flags, usage, three switches.
+    Buffer { numbers: [usize; 7] },
     View { kind: usize, of: usize, form: [u8; 32] },
 }
 
@@ -163,8 +164,7 @@ extern "system" fn target_ex(a: usize, name: usize, old: usize, form: usize, cle
 extern "system" fn buffer(count: usize, stride: usize, flags: usize, first: usize, usage: usize, f: usize, g: usize, h: usize, old: usize) -> usize {
     let made = maker!(BUFFER, F9)(count, stride, flags, first, usage, f, g, h, old);
     if !OURS.get() {
-        let nought = first >= LOWEST && count as u32 == 1 && (1..=64).contains(&(stride as u32));
-        keep(made, Recipe::Buffer { numbers: [count, stride, flags, usage, f, g, h], nought });
+        keep(made, Recipe::Buffer { numbers: [count, stride, flags, usage, f, g, h] });
     }
     made
 }
@@ -173,7 +173,7 @@ extern "system" fn pooled(pool: usize, count: usize, stride: usize, d: usize, us
     let made = maker!(POOLED, F7)(pool, count, stride, d, usage, f, old);
     if !OURS.get() {
         // What the title itself does if the pool has no room.
-        keep(made, Recipe::Buffer { numbers: [count, stride, 1, usage, 0, f, d], nought: false });
+        keep(made, Recipe::Buffer { numbers: [count, stride, 1, usage, 0, f, d] });
     }
     made
 }
@@ -244,10 +244,12 @@ fn twin(known: &mut Known, of: usize) -> Option<usize> {
                 maker!(TARGET, F8)(0, name, 0, at(&form), at(&clear), 0, a, last)
             }
         }
-        Recipe::Buffer { numbers: [count, stride, flags, usage, f, g, h], nought } => {
-            let zeros = [0u8; 64];
-            let first = [zeros.as_ptr() as usize, stride as u32 as usize, 0, 0, 0];
-            maker!(BUFFER, F9)(count, stride, flags, if nought { first.as_ptr() as usize } else { 0 }, usage, f, g, h, 0)
+        Recipe::Buffer { numbers: [count, stride, flags, usage, f, g, h] } => {
+            // The title does not clear a buffer's memory, and in play that is memory something else lay in. The right
+            // eye's first pass reads what it takes for the frame before, counts of lists for the card among it.
+            let zeros = vec![0u8; count as u32 as usize * (stride & 0xFFF)];
+            let first = [zeros.as_ptr() as usize, zeros.len(), 0, 0, 0];
+            maker!(BUFFER, F9)(count, stride, flags, first.as_ptr() as usize, usage, f, g, h, 0)
         }
         Recipe::View { kind, of, form } => {
             let of = if kind < BUFFER_VIEW {
@@ -528,6 +530,39 @@ extern "system" fn bounced(viewport: usize) -> usize {
     original(&raw const right as usize)
 }
 
+/// The call that sends the table of all lamps' shadows for the next frame, which the title works on while it draws a
+/// pair. The right eye is drawn later than the title counts on: with the next table, lamps shine without a shadow in
+/// that eye. (Seen in SUSPECT Native, both eyes at one place: 9.5 % of the pairs, and 0.2 % with this.)
+const SHADOWS_SENT: (usize, [u8; 5]) = (0x050C_A7F2, [0xE8, 0x89, 0xA1, 0x13, 0xFB]);
+/// Longer than any pair takes, should one never end. (The longest of 3463 was 61 ms.)
+const LONGEST_PAIR: Duration = Duration::from_millis(80);
+
+struct Pair(Mutex<bool>, Condvar);
+static PAIR: Pair = Pair(Mutex::new(false), Condvar::new());
+
+impl Pair {
+    fn set(&self, drawn: bool) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = drawn;
+        self.1.notify_all();
+    }
+
+    fn wait(&self) {
+        let drawn = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        drop(self.1.wait_timeout_while(drawn, LONGEST_PAIR, |drawn| *drawn));
+    }
+}
+
+/// A pair is being drawn from here on, or is over.
+pub fn pair(drawn: bool) {
+    PAIR.set(drawn);
+}
+
+extern "system" fn shadows_sent(table: usize) -> usize {
+    PAIR.wait();
+    // SAFETY: what the title calls here, with what it gave.
+    unsafe { std::mem::transmute::<usize, extern "system" fn(usize) -> usize>(callee(twice::base(), SHADOWS_SENT))(table) }
+}
+
 // ---- How bright lamps are, how bright the picture is, and doorways -------------------------------------
 
 /// The list that draws surfaces: its call that names its context, and the one before it reads the lamps.
@@ -574,7 +609,8 @@ extern "system" fn before_lamps(a: u8) -> u32 {
     let (base, context) = (twice::base(), CONTEXT.replace(0));
     // SAFETY: four functions of the title's as its own list calls them, then what it calls here.
     unsafe {
-        if right() && context >= LOWEST && MIRRORS_DRAWN.load(Ordering::Acquire) {
+        // Also when both eyes share the light: in SUSPECT Native the card did not come to an end without this step.
+        if screen::pass() == Some(1) && context >= LOWEST && MIRRORS_DRAWN.load(Ordering::Acquire) {
             std::mem::transmute::<usize, extern "system" fn(f32)>(base + LAMP_EXPOSURE)(1.0);
             std::mem::transmute::<usize, extern "system" fn(usize, u32)>(base + LAMP_BEGIN)(context, 4);
             std::mem::transmute::<usize, extern "system" fn(u32, u32)>(base + LAMP_COMPUTE)(1, 0);
@@ -655,6 +691,10 @@ extern "system" fn doorway(part: *mut [f32; 4]) {
 const PLANES: (usize, [u8; 5]) = (0x016F_07F8, [0xE8, 0x63, 0xFD, 0x84, 0x04]);
 /// Each begins with its middle, relative to the camera, which is the left eye.
 const PLANE: usize = 20;
+/// The title's buffers for them: up to three, which take turns by the tick.
+const PLANES_RING: usize = 0x0840_6428;
+/// The title says with this that it is through with writing to a buffer, and its record of that.
+const WRITTEN: (usize, &[u8]) = (0x04E8_ABE0, &[0x49, 0x89, 0xC8, 0x48, 0x8B, 0x49, 0x10, 0x48, 0x85, 0xC9]);
 /// Where they went, and what they were.
 static PLANES_SENT: Mutex<(usize, Vec<u8>)> = Mutex::new((0, Vec::new()));
 
@@ -676,7 +716,7 @@ extern "system" fn planes(to: usize, from: usize, bytes: usize) -> usize {
 ///
 /// # Safety
 /// Between two passes, while the card does nothing.
-pub unsafe fn move_planes(delta: [f32; 3]) {
+pub unsafe fn move_planes(base: usize, delta: [f32; 3]) {
     let (to, mut sent) = std::mem::take(&mut *locked(&PLANES_SENT));
     if sent.is_empty() || !crate::settings().light {
         return;
@@ -687,11 +727,110 @@ pub unsafe fn move_planes(delta: [f32; 3]) {
             number.copy_from_slice(&moved.to_le_bytes());
         }
     }
-    // SAFETY: the title wrote as much there in this tick.
-    unsafe { std::ptr::copy_nonoverlapping(sent.as_ptr(), to as *mut u8, sent.len()) };
+    // SAFETY: the title wrote as much there in this tick, and its three buffers stay.
+    let buffer = unsafe {
+        std::ptr::copy_nonoverlapping(sent.as_ptr(), to as *mut u8, sent.len());
+        let ring = ((base + PLANES_RING) as *const usize).read();
+        // (A buffer's memory for the processor, and for the card. On the console both are the same.)
+        let word = |at: usize| usize::from_le_bytes(copy(at, 8));
+        (0..3).map(|i| word(ring + i * 8)).find(|&b| b >= LOWEST && [word(b + 0x18), word(b + 0x38)].contains(&to))
+    };
+    // SUSPECT Native copies a buffer to the card as the title says that it is through with it, and not later.
+    if let Some(object) = buffer {
+        // Its memory, its length twice, no device (so the title's own part does nothing), its length, all of it, the
+        // buffer, and that it was written to.
+        let bytes = sent.len();
+        let record = [to, bytes | bytes << 32, 0, bytes, 0, 0, object, 2 << 32];
+        // SAFETY: the title's function and a record as the title makes it, on its render thread.
+        unsafe { std::mem::transmute::<usize, extern "system" fn(usize) -> usize>(base + WRITTEN.0)(record.as_ptr() as usize) };
+    }
     static SAID: AtomicBool = AtomicBool::new(false);
     if !SAID.swap(true, Ordering::Relaxed) {
-        log(&format!("light: the right eye has its own planes of {} doorways", sent.len() / PLANE));
+        let kind = buffer.map(|b| u16::from_le_bytes(copy(b + 0x10, 2)));
+        log(&format!("light: the right eye has its own planes of {} doorways, in a buffer of the kind {kind:x?}", sent.len() / PLANE));
+    }
+}
+
+/// The lit windows of far buildings: how many the tick has, and what the card draws those with that are to be seen.
+/// (title+0x35C7530 once a tick, and title+0x35C4CB0 in the light's list.)
+const WINDOWS: usize = 0x087B_A540;
+const WINDOWS_DRAWN: usize = 0x087B_A5B8;
+/// Four corners, and no window yet.
+const NO_WINDOW: [u32; 4] = [4, 0, 0, 0];
+/// The title says with this that the card is to see what the processor wrote: where, and how many bytes.
+const WRITE_BACK: (usize, &[u8]) = (0x04E4_B670, &[0x48, 0x8D, 0x44, 0x0A, 0xFF, 0x48, 0x83, 0xE1, 0xC0]);
+
+/// Has the card count the lit windows of far buildings from nought for the right eye too.
+///
+/// The light's list adds each one that is to be seen to a number that only the tick sets to nought. The right eye had
+/// the left one's windows as well, so rooms were lit in that eye alone.
+///
+/// # Safety
+/// Between two passes, while the card does nothing.
+pub unsafe fn count_windows(base: usize) {
+    // SAFETY: two numbers of the title's; the second names 16 bytes of this tick's if the first is not nought.
+    unsafe {
+        let at = ((base + WINDOWS_DRAWN) as *const usize).read();
+        if ((base + WINDOWS) as *const u32).read() == 0 || at < LOWEST {
+            return;
+        }
+        let was = (at as *const [u32; 4]).read_volatile();
+        if was[0] != NO_WINDOW[0] {
+            return;
+        }
+        (at as *mut [u32; 4]).write_volatile(NO_WINDOW);
+        std::mem::transmute::<usize, extern "system" fn(usize, usize)>(base + WRITE_BACK.0)(at, 16);
+        static MOST: AtomicU32 = AtomicU32::new(0);
+        if MOST.fetch_max(was[1], Ordering::Relaxed) == 0 && was[1] != 0 {
+            log(&format!("light: the left eye left {} lit windows of far buildings, counted from nought again", was[1]));
+        }
+    }
+}
+
+/// The windows with a room behind them: the sets of this tick, as room for how many, how many, and where they are.
+/// (title+0x35D3870 makes them once a tick, and title+0x35D4D20 counts in the light's list.)
+const ROOMS: usize = 0x06B5_26F0;
+const ROOM_SET: usize = 0x48;
+/// Where a set says what the card draws it with: twice how many corners, how many windows, and three of nought.
+const ROOM_NUMBERS: usize = 0x20;
+/// How many corners: of a pane, and of the room behind it.
+const ROOM_CORNERS: [usize; 2] = [0x08D3_B980, 0x08D3_B990];
+
+/// Has the card count the windows with a room behind them from nought for the right eye too.
+///
+/// The card adds each one that is to be seen to numbers that only the tick sets to nought. The right eye had the left
+/// one's as well, so each pane and its room were drawn twice there.
+///
+/// # Safety
+/// Between two passes, while the card does nothing.
+pub unsafe fn count_rooms(base: usize) {
+    // SAFETY: the title's list of this tick's sets, whose numbers are memory of this tick's.
+    unsafe {
+        let list = ((base + ROOMS) as *const usize).read();
+        if list < LOWEST {
+            return;
+        }
+        let sets = ((list + 8) as *const usize).read();
+        let count = if sets < LOWEST { 0 } else { ((list + 4) as *const u32).read().min(*(list as *const u32)) as usize };
+        let [pane, room] = ROOM_CORNERS.map(|at| ((base + at) as *const u32).read());
+        let mut done = 0;
+        for set in 0..count {
+            let at = ((sets + set * ROOM_SET + ROOM_NUMBERS) as *const usize).read();
+            if at < LOWEST {
+                continue;
+            }
+            let was = (at as *const [u32; 10]).read_volatile();
+            if [was[0], was[5]] != [pane, room] || pane == 0 {
+                continue;
+            }
+            (at as *mut [u32; 10]).write_volatile([pane, 0, 0, 0, 0, room, 0, 0, 0, 0]);
+            std::mem::transmute::<usize, extern "system" fn(usize, usize)>(base + WRITE_BACK.0)(at, 40);
+            done += 1;
+        }
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if done != 0 && !SAID.swap(true, Ordering::Relaxed) {
+            log(&format!("light: windows with a room behind them are counted from nought for the right eye, in {done} of {count} sets"));
+        }
     }
 }
 
@@ -805,7 +944,7 @@ pub unsafe fn install(base: usize) -> Result<usize, String> {
     // SAFETY: inside the title's image.
     unsafe {
         let same = |(rva, code): (usize, [u8; 5])| ((base + rva) as *const [u8; 5]).read_unaligned() == code;
-        let calls = PROBES.into_iter().chain(LAMPS).chain(CLEARS).chain([PROBE_BINDS, SURFACES, BEFORE_LAMPS, DOORWAY, PLANES]).chain(BOUNCED);
+        let calls = PROBES.into_iter().chain(LAMPS).chain(CLEARS).chain([PROBE_BINDS, SHADOWS_SENT, SURFACES, BEFORE_LAMPS, DOORWAY, PLANES]).chain(BOUNCED);
         if let Some((rva, _)) = calls.into_iter().find(|&site| !same(site)) {
             return Err(format!("other code at title+{rva:#x}"));
         }
@@ -831,6 +970,7 @@ pub unsafe fn install(base: usize) -> Result<usize, String> {
         for (rva, _) in LAMPS {
             patches.push(hook::call(base + rva, lamps as *const () as usize)?);
         }
+        patches.push(hook::call(base + SHADOWS_SENT.0, shadows_sent as *const () as usize)?);
         patches.push(hook::call(base + SURFACES.0, surfaces as *const () as usize)?);
         patches.push(hook::call(base + BEFORE_LAMPS.0, before_lamps as *const () as usize)?);
         patches.push(hook::call(base + DOORWAY.0, doorway as *const () as usize)?);
@@ -859,7 +999,30 @@ pub unsafe fn install(base: usize) -> Result<usize, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
+    use windows::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_READWRITE, VirtualAlloc};
+
+    #[test]
+    fn the_next_shadows_wait_for_the_pair() {
+        let pair = Pair(Mutex::new(false), Condvar::new());
+        let waited = |pair: &Pair| {
+            let since = std::time::Instant::now();
+            pair.wait();
+            since.elapsed().as_millis()
+        };
+        assert!(waited(&pair) < 60, "no pair is drawn");
+        pair.set(true);
+        let over = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            let waits = s.spawn(|| (waited(&pair), over.load(Ordering::SeqCst)));
+            std::thread::sleep(Duration::from_millis(20));
+            over.store(true, Ordering::SeqCst);
+            pair.set(false);
+            let (time, was_over) = waits.join().unwrap();
+            assert!(was_over || time >= 79, "until the pair is over");
+        });
+        pair.set(true);
+        assert!(waited(&pair) >= 79, "a pair that never ends");
+    }
 
     /// The places against the player's own file, if `S3D_GAME` names it.
     #[test]
@@ -870,9 +1033,26 @@ mod tests {
         for (rva, entry) in MAKERS.into_iter().chain(EXPOSURE) {
             assert_eq!(&file[at(rva)..][..entry.len()], entry, "{rva:#x}");
         }
-        for (rva, code) in PROBES.into_iter().chain(LAMPS).chain(CLEARS).chain([PROBE_BINDS, SURFACES, BEFORE_LAMPS, DOORWAY, PLANES]).chain(BOUNCED) {
+        for (rva, code) in PROBES.into_iter().chain(LAMPS).chain(CLEARS).chain([PROBE_BINDS, SHADOWS_SENT, SURFACES, BEFORE_LAMPS, DOORWAY, PLANES]).chain(BOUNCED) {
             assert_eq!(file[at(rva)..][..5], code, "{rva:#x}");
         }
+        assert_eq!(&file[at(WRITTEN.0)..][..WRITTEN.1.len()], WRITTEN.1);
+        assert_eq!(&file[at(WRITE_BACK.0)..][..WRITE_BACK.1.len()], WRITE_BACK.1);
+        // `mov [what the card draws them with], rax`, four numbers from a constant to there, and the constant.
+        assert_eq!(file[at(0x035C_773F)..][..3], [0x48, 0x89, 0x05]);
+        assert_eq!(file[at(0x035C_7742)..][..4], ((WINDOWS_DRAWN - 0x035C_7746) as u32).to_le_bytes());
+        assert_eq!(file[0x05F4_377C - 0x1200..][..4], NO_WINDOW[0].to_le_bytes()); // .rdata
+        // The sets' numbers are written with these two, and kept at this place of a set; and the list that is counted.
+        for (rva, code, place) in [
+            (0x035D_3949, &[0x8B, 0x05][..], ROOM_CORNERS[0]),
+            (0x035D_3970, &[0x8B, 0x05], ROOM_CORNERS[1]),
+            (0x035D_4EB0, &[0x48, 0x8B, 0x05], ROOMS),
+        ] {
+            assert_eq!(&file[at(rva)..][..code.len()], code, "{rva:#x}");
+            let after = rva + code.len() + 4;
+            assert_eq!(file[at(after - 4)..][..4], (place.wrapping_sub(after) as u32).to_le_bytes(), "{rva:#x}");
+        }
+        assert_eq!(file[at(0x035D_39D6)..][..5], [0x4C, 0x89, 0x64, 0xC2, ROOM_NUMBERS as u8]);
         let (turn, was, now) = REFLECTION_TURN;
         assert_eq!((file[at(turn) - 1], &file[at(turn)..][..5]), (0x8B, &was[..]));
         let place = |code: [u8; 5]| (turn + 5).wrapping_add_signed(i32::from_le_bytes(code[1..].try_into().unwrap()) as isize);
@@ -896,6 +1076,8 @@ mod tests {
         assert!(CLEARS.into_iter().all(|site| callee(0, site) == 0x0358_8FB0));
         assert!(BOUNCED.into_iter().all(|site| callee(0, site) == 0x0525_CB20));
         assert_eq!(callee(0, PROBE_BINDS), 0x0358_9E60);
+        assert_eq!(callee(0, SHADOWS_SENT), 0x0020_4980);
+        assert_eq!(file[at(0x0020_49C1)..][..4], 0x3740_u32.to_le_bytes(), "the table's size, all of which it copies at once");
         // The end of the mirror map's list calls the same four functions, with 4 and with (1, 0).
         let ends = [(0x0107_D00A, LAMP_EXPOSURE), (0x0107_D017, LAMP_BEGIN), (0x0107_D023, LAMP_COMPUTE), (0x0107_D02B, LAMP_END)];
         for (rva, to) in ends {
@@ -911,15 +1093,98 @@ mod tests {
         assert!(!MIRRORS_DRAWN.load(Ordering::Acquire));
     }
 
+    static WRITTEN_BACK: Mutex<(usize, usize)> = Mutex::new((0, 0));
+    extern "system" fn write_back(at: usize, bytes: usize) {
+        *locked(&WRITTEN_BACK) = (at, bytes);
+    }
+
+    #[test]
+    fn far_windows_are_counted_from_nought_for_each_eye() {
+        let mut drawn = [4u32, 37, 0, 0, 9];
+        let at = drawn.as_mut_ptr();
+        // SAFETY: memory of this test's: an image with these places and a jump to `write_back`, and the five numbers.
+        unsafe {
+            let base = VirtualAlloc(None, 0x0900_0000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE) as usize;
+            let to = (write_back as *const () as usize).to_le_bytes();
+            let jump = [&[0x48, 0xB8][..], &to, &[0xFF, 0xE0]].concat();
+            std::ptr::copy_nonoverlapping(jump.as_ptr(), (base + WRITE_BACK.0) as *mut u8, jump.len());
+            count_windows(base);
+            ((base + WINDOWS_DRAWN) as *mut usize).write(at as usize);
+            count_windows(base);
+            assert_eq!(at.add(1).read_volatile(), 37, "a tick without any keeps an old place, which is another's now");
+            ((base + WINDOWS) as *mut u32).write(12);
+            count_windows(base);
+            assert_eq!((at as *const [u32; 5]).read_volatile(), [4, 0, 0, 0, 9]);
+            assert_eq!(*locked(&WRITTEN_BACK), (at as usize, 16));
+            at.write_volatile(5);
+            at.add(1).write_volatile(37);
+            count_windows(base);
+            assert_eq!(at.add(1).read_volatile(), 37, "something else lies there");
+        }
+    }
+
+    #[test]
+    fn windows_with_rooms_are_counted_from_nought_for_each_eye() {
+        // Two sets with numbers of their own, one that is not ready, and one whose numbers are something else.
+        let mut numbers = [[6u32, 982, 0, 0, 0, 30, 982, 0, 0, 0], [6, 216, 0, 0, 0, 30, 216, 0, 0, 0], [7, 5, 0, 0, 0, 30, 5, 0, 0, 0]];
+        let mut sets = [[0usize; 9]; 4];
+        for (set, numbers) in [0, 1, 3].into_iter().zip(&mut numbers) {
+            sets[set][4] = numbers.as_mut_ptr() as usize;
+        }
+        let list = (4u32, 4u32, sets.as_ptr() as usize);
+        // SAFETY: memory of this test's: an image with these places and a function that only returns.
+        unsafe {
+            let base = VirtualAlloc(None, 0x0900_0000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE) as usize;
+            ((base + WRITE_BACK.0) as *mut u8).write(0xC3);
+            count_rooms(base);
+            ((base + ROOMS) as *mut usize).write(&raw const list as usize);
+            for (at, corners) in ROOM_CORNERS.into_iter().zip([6u32, 30]) {
+                ((base + at) as *mut u32).write(corners);
+            }
+            count_rooms(base);
+        }
+        let numbers = std::hint::black_box(&numbers);
+        assert_eq!(numbers[0], [6, 0, 0, 0, 0, 30, 0, 0, 0, 0]);
+        assert_eq!(numbers[1], numbers[0]);
+        assert_eq!(numbers[2], [7, 5, 0, 0, 0, 30, 5, 0, 0, 0], "something else lies there");
+    }
+
+    /// What a runner does as the title says that it is through with writing: it copies the bytes to the card.
+    static ON_CARD: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+    extern "system" fn written(lock: usize) -> usize {
+        // SAFETY: the record that `move_planes` made, of the memory and the buffer below.
+        unsafe {
+            let words = (lock as *const [usize; 8]).read();
+            let (count, stride) = (((words[6] + 8) as *const u32).read(), ((words[6] + 12) as *const u16).read());
+            assert_eq!((words[2], words[7] >> 32), (0, 2), "nothing to give back, and written to");
+            *locked(&ON_CARD) = std::slice::from_raw_parts(words[0] as *const u8, count as usize * usize::from(stride)).to_vec();
+        }
+        0
+    }
+
     #[test]
     fn planes_move_once_and_empty_ones_stay() {
         let sent: Vec<u8> = [5.0f32, 6.0, 7.0, 8.0, 9.0, 0.0, 0.0, 0.0, -4.0, -5.0].iter().flat_map(|n| n.to_le_bytes()).collect();
         let mut card = [0f32; 11];
-        *locked(&PLANES_SENT) = (card.as_mut_ptr() as usize, sent);
-        for _ in 0..2 {
-            // SAFETY: memory of this test's, with room for two planes.
-            unsafe { move_planes([1.0, 0.0, -2.0]) };
+        let place = card.as_mut_ptr() as usize;
+        *locked(&PLANES_SENT) = (place, sent);
+        // The title's three buffers for them, of which the second is this tick's, of two planes.
+        let buffer = |at: usize| [0usize, 2 | 20 << 32, 0, 0, 0, 0, 0, at];
+        let buffers = [buffer(place + 400), buffer(place), buffer(0)];
+        let ring = buffers.each_ref().map(|b| b.as_ptr() as usize);
+        // SAFETY: memory of this test's: an image with that pointer and with a jump to `written`, and room for two planes.
+        unsafe {
+            let base = VirtualAlloc(None, 0x0900_0000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE) as usize;
+            ((base + PLANES_RING) as *mut usize).write(ring.as_ptr() as usize);
+            let to = (written as *const () as usize).to_le_bytes();
+            let jump = [&[0x48, 0xB8][..], &to, &[0xFF, 0xE0]].concat();
+            std::ptr::copy_nonoverlapping(jump.as_ptr(), (base + WRITTEN.0) as *mut u8, jump.len());
+            for _ in 0..2 {
+                move_planes(base, [1.0, 0.0, -2.0]);
+            }
         }
+        let numbers = |bytes: &[u8]| bytes.chunks_exact(4).map(|n| f32::from_le_bytes(n.try_into().unwrap())).collect::<Vec<_>>();
+        assert_eq!(numbers(&locked(&ON_CARD)), card[..10], "the runner copied what is there now");
         assert_eq!(card, [4.0, 6.0, 9.0, 8.0, 9.0, 0.0, 0.0, 0.0, -4.0, -5.0, 0.0]);
     }
 
@@ -976,8 +1241,20 @@ mod tests {
         Box::leak(Box::new([g + number(last).unwrap() as usize, thing(0), 0, 0])).as_ptr() as usize
     }
     #[rustfmt::skip]
-    extern "system" fn new_buffer(n: usize, _: usize, _: usize, _: usize, _: usize, _: usize, _: usize, _: usize, _: usize) -> usize {
-        thing(n)
+    extern "system" fn new_buffer(count: usize, stride: usize, _: usize, first: usize, _: usize, _: usize, _: usize, _: usize, _: usize) -> usize {
+        // As the title's own: its memory was used before, and only what `first` names is copied there.
+        let memory = Box::leak(vec![0xCD_u8; count * stride].into_boxed_slice());
+        if first != 0 {
+            // SAFETY: what `right_eye` gave: where the bytes are, and how many.
+            unsafe {
+                let [from, bytes] = (first as *const [usize; 2]).read();
+                std::ptr::copy_nonoverlapping(from as *const u8, memory.as_mut_ptr(), bytes);
+            }
+        }
+        let made = thing(count);
+        // SAFETY: four numbers of this test's.
+        unsafe { (made as *mut usize).add(3).write(memory.as_ptr() as usize) };
+        made
     }
     extern "system" fn new_view(of: usize, _: usize, _: usize) -> usize {
         thing(of)
@@ -997,7 +1274,7 @@ mod tests {
             let last = 5u32;
             let picture = target(7, &raw const last as usize, 0, 0, 0, 0, 100, &raw const last as usize);
             let picture_view = view::<0>(texture_of(picture), 0, 0);
-            let list = buffer(9, 4, 0, 0, 0, 0, 0, 0, 0);
+            let list = buffer(9, 40, 0, 0, 0, 0, 0, 0, 0);
             let list_view = view::<3>(list, 0, 0);
             let places = [0x0876_A1F0, 0x0876_A200, 0x0876_A4B0, 0x0876_A4B8];
             for (place, thing) in places.into_iter().zip([picture, picture_view, list, list_view]) {
@@ -1017,6 +1294,8 @@ mod tests {
             assert_eq!((now[0] as *const usize).read(), 105);
             assert_eq!((now[1] as *const usize).read(), texture_of(now[0]));
             assert_eq!((now[3] as *const usize).read(), now[2]);
+            let memory = (now[2] as *const usize).add(3).read() as *const u8;
+            assert_eq!(std::slice::from_raw_parts(memory, 9 * 40), [0; 9 * 40], "no leavings of what lay there before");
             assert_eq!((word(camera).read(), word(table).read(), word(counter).read()), (11, 0, 7));
             word(camera).write(12); // what the right eye notes
             word(table).write(22);

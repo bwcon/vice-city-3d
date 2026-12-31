@@ -3,6 +3,7 @@
 //! in such a window live in ours, once for each eye. It shows a window only once in another one, so the right eye's
 //! lies in a second window of ours, over that eye's half, which is empty but for that and lets the mouse through.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -20,11 +21,47 @@ struct Shown {
     place: RECT,
 }
 
+/// The pictures of each window that is shown, for the thread that hides the window.
+static PICTURES: Mutex<Vec<(isize, [isize; 2])>> = Mutex::new(Vec::new());
+/// Whether pictures were put away since the last look: they are made anew then.
+static AWAY: AtomicBool = AtomicBool::new(false);
+
+/// Windows shows an icon on white in place of a window that is hidden, so its pictures go first.
+fn put_away(window: HWND) {
+    let pictures = PICTURES.lock().unwrap_or_else(|e| e.into_inner());
+    for picture in pictures.iter().filter(|p| p.0 == window.0 as isize).flat_map(|p| p.1) {
+        let how = DWM_THUMBNAIL_PROPERTIES { dwFlags: DWM_TNP_VISIBLE, fVisible: false.into(), ..Default::default() };
+        // SAFETY: a picture of ours, which stays while the lock is held.
+        let _ = unsafe { DwmUpdateThumbnailProperties(picture, &how) };
+        AWAY.store(true, Ordering::Release);
+    }
+}
+
+/// Hears of each message that a window of another mod is about to get, on that window's thread.
+unsafe extern "system" fn before(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    // SAFETY: what Windows gives such a hook, and what it gives with these two messages.
+    unsafe {
+        if code >= 0 {
+            let said = &*(l.0 as *const CWPSTRUCT);
+            let goes = match said.message {
+                WM_SHOWWINDOW => said.wParam.0 == 0,
+                WM_WINDOWPOSCHANGING => (*(said.lParam.0 as *const WINDOWPOS)).flags.0 & SWP_HIDEWINDOW.0 != 0,
+                _ => false,
+            };
+            if goes {
+                put_away(said.hwnd);
+            }
+        }
+        CallNextHookEx(None, code, w, l)
+    }
+}
+
 /// The windows that ours shows. For the thread of our window.
 pub struct Overlays {
     /// For the left eye and for the right one.
     ours: [HWND; 2],
     shown: Vec<Shown>,
+    hooks: Vec<HHOOK>,
 }
 
 /// Where `overlay`, a part of the `game`'s window, lies for each eye in its half of a window of `ours` size.
@@ -86,7 +123,7 @@ impl Overlays {
             let style = WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP;
             CreateWindowExW(style, class.lpszClassName, w!(""), WS_POPUP, 0, 0, 0, 0, Some(ours), None, Some(instance), None)
         };
-        Self { ours: [ours, second.unwrap_or_default()], shown: Vec::new() }
+        Self { ours: [ours, second.unwrap_or_default()], shown: Vec::new(), hooks: Vec::new() }
     }
 
     /// Ours is not to be seen now.
@@ -115,7 +152,7 @@ impl Overlays {
                     .and_then(|()| SetWindowPos(second, Some(HWND_TOPMOST), at.right - w, at.bottom - h, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW))
             };
         }
-        if !self.shown.iter().map(|s| s.window).eq(there.iter().map(|t| t.0.0 as isize)) {
+        if AWAY.swap(false, Ordering::AcqRel) || !self.shown.iter().map(|s| s.window).eq(there.iter().map(|t| t.0.0 as isize)) {
             self.clear();
             for (window, _) in &there {
                 // SAFETY: two live windows, ours of this program.
@@ -125,7 +162,11 @@ impl Overlays {
                     log(&format!("window: another mod's own window, shown for each eye: {:?}", made.each_ref().map(|m| m.as_ref().map(|_| ()))));
                 }
                 // (No picture has the number 0, and what is asked of that one gives an error.)
-                self.shown.push(Shown { window: window.0 as isize, pictures: made.map(|m| m.unwrap_or(0)), place: Default::default() });
+                let pictures = made.map(|m| m.unwrap_or(0));
+                PICTURES.lock().unwrap_or_else(|e| e.into_inner()).push((window.0 as isize, pictures));
+                // SAFETY: a hook of this program's on one of its threads, let go in `clear`.
+                self.hooks.extend(unsafe { SetWindowsHookExW(WH_CALLWNDPROC, Some(before), None, GetWindowThreadProcessId(*window, None)) });
+                self.shown.push(Shown { window: window.0 as isize, pictures, place: Default::default() });
             }
         }
         for (shown, (_, overlay)) in self.shown.iter_mut().zip(&there) {
@@ -143,11 +184,23 @@ impl Overlays {
                     // SAFETY: a picture of ours; one that is gone gives an error.
                     let _ = unsafe { DwmUpdateThumbnailProperties(picture, &how) };
                 }
+                // It can be gone since we looked.
+                let window = HWND(shown.window as _);
+                // SAFETY: a plain query.
+                if !unsafe { IsWindowVisible(window) }.as_bool() {
+                    put_away(window);
+                }
             }
         }
     }
 
     fn clear(&mut self) {
+        for hook in self.hooks.drain(..) {
+            // SAFETY: a hook of ours.
+            let _ = unsafe { UnhookWindowsHookEx(hook) };
+        }
+        let mut pictures = PICTURES.lock().unwrap_or_else(|e| e.into_inner());
+        pictures.clear();
         for picture in self.shown.drain(..).flat_map(|s| s.pictures) {
             // SAFETY: as above.
             let _ = unsafe { DwmUnregisterThumbnail(picture) };

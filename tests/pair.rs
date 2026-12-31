@@ -10,12 +10,15 @@ use windows::Win32::Graphics::Direct3D::{D3D_FEATURE_LEVEL_12_0, D3D_PRIMITIVE_T
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
+use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Interface, s, w};
 
 const SIZE: (u32, u32) = (1920, 1080);
 /// Pictures of half the width.
 const HALF: (u32, u32) = (960, 1080);
+/// A window two pictures wide, as SUSPECT makes it, with the picture of [`SIZE`] in the middle.
+const WIDE: (u32, u32) = (3840, 1080);
 /// A panel as Tequila lays it: green that covers half, with a white strip of 20 dots at its left.
 const PANEL: &str = "
 cbuffer P : register(b0) { uint2 begins, extent; float white; };
@@ -206,7 +209,8 @@ impl Game {
                 self.device.CreateShaderResourceView(part, Some(&interface::viewed(part.GetDesc().Format)), to);
             }
             let one = 1f32.to_bits();
-            let numbers = [0, 1, 1, 0, (self.size.0 as f32).to_bits(), (self.size.1 as f32).to_bits(), one, one, 0, 0, 0, 0, one, 0, 0, 0, 0, one, one, one];
+            let (picture, left) = if self.size == WIDE { (SIZE, 960f32.to_bits()) } else { (self.size, 0) };
+            let numbers = [0, 1, 1, 0, (picture.0 as f32).to_bits(), (picture.1 as f32).to_bits(), one, one, 0, 0, left, 0, one, 0, 0, 0, 0, one, one, one];
             // Tequila 0.7.1 gives 17 of them, 0.7.2 all 20. (The one that brings a D3D12 is the newer.)
             let count = if std::env::var_os("S3D_D3D12").is_some() { 20 } else { 17 };
             self.list.SetGraphicsRootSignature(&self.root);
@@ -265,7 +269,8 @@ impl Game {
                 self.list.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                 self.list.DrawInstanced(3, 1, 0, 0);
             } else {
-                self.list.ClearRenderTargetView(at, &color, None);
+                let middle = [RECT { left: 960, top: 0, right: 2880, bottom: 1080 }];
+                self.list.ClearRenderTargetView(at, &color, (self.size == WIDE).then_some(&middle));
             }
             if self.deep.get() {
                 self.list.ClearRenderTargetView(at, &[0.0, 0.0, 0.0, 1.0], Some(&[RECT { left: 1400, top: 0, right: 1420, bottom: 1080 }]));
@@ -277,12 +282,15 @@ impl Game {
                 self.list.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                 for [x, y, w, h] in [[380, 400, 200, 200], [800, 100, 150, 100]] {
                     self.list.SetPipelineState(&self.panel);
-                    self.list.SetGraphicsRoot32BitConstants(0, 5, [x, y, w, h, 1f32.to_bits()].as_ptr().cast(), 0);
+                    // (Since 1.0.0 it gives eight numbers, before that five.)
+                    let count = if std::env::var_os("S3D_D3D12").is_some() { 8 } else { 5 };
+                    self.list.SetGraphicsRoot32BitConstants(0, count, [x, y, w, h, 1f32.to_bits(), 0, 0, 0].as_ptr().cast(), 0);
                     self.list.RSSetScissorRects(&[RECT { left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32 }]);
                     self.list.DrawInstanced(3, 1, 0, 0);
                 }
             } else if !self.layered.get() {
-                self.list.ClearRenderTargetView(at, &[1.0; 4], Some(&[BAR]));
+                let left = if self.size == WIDE { 960 } else { 0 };
+                self.list.ClearRenderTargetView(at, &[1.0; 4], Some(&[RECT { left: BAR.left + left, right: BAR.right + left, ..BAR }]));
             }
             self.list.ResourceBarrier(&[to(D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT)]);
             self.list.Close().unwrap();
@@ -298,10 +306,15 @@ fn both_eyes_stand_side_by_side() {
     if std::env::var_os("S3D_WINDOW_TEST").is_none() {
         return;
     }
+    // As the runners do. Without it Windows scales the test's windows on a screen that is not at 100 %.
+    // SAFETY: a plain call.
+    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let shots = folder().join("shots");
     let _ = std::fs::remove_dir_all(&shots);
     window::ALWAYS.store(true, Ordering::Relaxed);
+    window::SAME.store(true, Ordering::Relaxed);
     screen::install().unwrap();
+    vice_city_3d::change(|s| s.logo = false);
     std::thread::spawn(window::run);
     unsafe {
         let window = CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!("game"), WS_POPUP | WS_VISIBLE, 0, 0, 640, 360, None, None, None, None).unwrap();
@@ -330,6 +343,19 @@ fn both_eyes_stand_side_by_side() {
             game.frame([0.0, 0.0, 1.0, 1.0]);
             screen::set_pass(None);
         }
+
+        // A runner that shows its pictures from a thread of its own still has two of before when a pair begins.
+        // Each would count as an eye's, and all pairs after it had the eyes swapped.
+        let at = &raw const game as usize;
+        let late = std::thread::spawn(move || {
+            for wait in [30, 67] {
+                std::thread::sleep(Duration::from_millis(wait));
+                (*(at as *const Game)).frame([0.0, 1.0, 0.0, 1.0]);
+            }
+        });
+        let came = screen::settle();
+        late.join().unwrap();
+        assert_eq!(came, 2, "late pictures were not waited for");
         println!("{:.2} ms a pair", begun.elapsed().as_secs_f64() * 10.0);
         assert!(screen::pairs() >= 100, "{} pairs", screen::pairs());
 
@@ -368,7 +394,8 @@ fn both_eyes_stand_side_by_side() {
         // The interface as a layer over the finished picture.
         vice_city_3d::change(|s| s.stacked = false);
         panel::open(false);
-        let window = CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!("game"), WS_POPUP | WS_VISIBLE, 0, 0, 640, 360, None, None, None, None).unwrap();
+        // (As large as real ones: Windows does not make a small one four times as high.)
+        let window = CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!("game"), WS_POPUP | WS_VISIBLE, 0, 0, 1280, 720, None, None, None, None).unwrap();
         let game = Game::new(window, SIZE, DXGI_FORMAT_R8G8B8A8_UNORM).unwrap();
         game.layered.set(true);
         for i in 0..40 {
@@ -384,9 +411,31 @@ fn both_eyes_stand_side_by_side() {
         // Another mod's window over the game's: half see-through white, with nothing in its left half.
         overlay_is_in_each_eye(&game, window);
 
+        // A window two pictures wide, with the picture in its middle.
+        let window = CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!("game"), WS_POPUP | WS_VISIBLE, 0, 0, WIDE.0 as i32, WIDE.1 as i32, None, None, None, None).unwrap();
+        let game = Game::new(window, WIDE, DXGI_FORMAT_R10G10B10A2_UNORM).unwrap();
+        for i in 0..40 {
+            let mut message = MSG::default();
+            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&message);
+            }
+            vice_city_3d::eye_distance(1.0);
+            screen::set_pass(Some(0));
+            game.frame([1.0, 0.0, 0.0, 1.0]);
+            screen::set_pass(Some(1));
+            screen::SHOT.store(i == 39, Ordering::Relaxed);
+            game.frame([0.0, 0.0, 1.0, 1.0]);
+            screen::set_pass(None);
+        }
+
+        // The window is now as large as the picture, so other mods draw at their full size.
+        let mut at = RECT::default();
+        GetWindowRect(window, &mut at).unwrap();
+        assert_eq!(at, RECT { left: 960, top: 0, right: 2880, bottom: 1080 });
+
         // Pictures of half the width, with panels of the runner's.
         squeezed::pretend(true);
-        let window = CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!("game"), WS_POPUP | WS_VISIBLE, 0, 0, 640, 360, None, None, None, None).unwrap();
+        let window = CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!("game"), WS_POPUP | WS_VISIBLE, 480, 0, 960, 1080, None, None, None, None).unwrap();
         let game = Game::new(window, HALF, DXGI_FORMAT_R10G10B10A2_UNORM).unwrap();
         for i in 0..20 {
             vice_city_3d::eye_distance(1.0);
@@ -397,11 +446,30 @@ fn both_eyes_stand_side_by_side() {
             game.frame([0.0, 0.0, 1.0, 1.0]);
             screen::set_pass(None);
         }
+        // Its window has the shape of what is seen, so other mods lay out their menus for all of the width.
+        // (Ours looks at it ten times a second.)
+        let begun = Instant::now();
+        loop {
+            GetWindowRect(window, &mut at).unwrap();
+            if at.left == 0 || begun.elapsed() > Duration::from_secs(1) {
+                break;
+            }
+            // (The window is this thread's, which has to hear of it.)
+            let mut message = MSG::default();
+            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&message);
+            }
+            game.frame([1.0, 0.0, 0.0, 1.0]);
+        }
+        assert_eq!(at, RECT { left: 0, top: 0, right: 1920, bottom: 1080 });
+        // ViceMenu takes the largest window without an owner for the game's, and is as wide as that one's shape asks for.
+        let ours = FindWindowW(w!("vice-city-3d"), None).unwrap();
+        assert!(GetWindow(ours, GW_OWNER).is_ok_and(|owner| !IsWindowVisible(owner).as_bool()), "ours has no owner");
     }
     let mut files: Vec<_> = std::fs::read_dir(&shots).unwrap().map(|f| f.unwrap().path()).collect();
     files.sort();
-    assert_eq!(files.len(), 7);
-    let [pair, with_menu, fast, flat, stacked, layered, squeezed] = [0, 1, 2, 3, 4, 5, 6].map(|i| Shot::read(&files[i]));
+    assert_eq!(files.len(), 8);
+    let [pair, with_menu, fast, flat, stacked, layered, wide, squeezed] = [0, 1, 2, 3, 4, 5, 6, 7].map(|i| Shot::read(&files[i]));
     let (file, w, h, row) = (&pair.file, pair.w, pair.h, pair.row);
     let line = |x: usize| &file[54 + row * (h / 2) + x * 3..][..3];
     println!("{w}x{h}");
@@ -409,6 +477,7 @@ fn both_eyes_stand_side_by_side() {
     let middles = |y, colour| pair.middles(y, colour);
     // Both ways to lay the interface give the same picture. (One came in 8 bits a colour, one in 10.)
     assert!(layered.file.len() == pair.file.len() && layered.file.iter().zip(&pair.file).all(|(a, b)| a.abs_diff(*b) <= 2), "the interface as a layer");
+    assert!(wide.file == pair.file, "the picture from the middle of a wide window");
     // The bar is 3% of a picture apart: things at the horizon lie behind the screen.
     let [left, right] = middles(650, [255; 3]);
     assert!((right - left - 0.03).abs() < 0.002, "{left} {right}");
@@ -520,7 +589,27 @@ unsafe fn overlay_is_in_each_eye(game: &Game, window: HWND) {
         println!("with another mod's window, blue green red: {seen:06x?}");
         let near = |a: u32, b: u32| (0..3).all(|i| (a >> (8 * i) & 0xFF).abs_diff(b >> (8 * i) & 0xFF) < 8);
         assert!(near(seen[0], 0x0000FF) && near(seen[1], 0x8080FF) && near(seen[2], 0xFF0000) && near(seen[3], 0xFF8080), "{seen:06x?}");
+
+        // Windows shows a white picture with an icon in place of a window that is gone. Nobody must see that.
+        let mut flashes = [0; 2];
+        for i in 0..30 {
+            let hides = i % 2 == 0; // (The last one shows it.)
+            let _ = ShowWindow(over, if hides { SW_HIDE } else { SW_SHOWNOACTIVATE });
+            let begun = Instant::now();
+            let mut clean = true;
+            while begun.elapsed() < Duration::from_millis(130 + i * 7 % 40) {
+                clean &= near(GetPixel(screen, at.left + w / 8, at.top + h * 7 / 8).0, 0x0000FF);
+            }
+            flashes[usize::from(hides)] += u32::from(!clean);
+        }
+        println!("flashes as the other window comes, as it goes, of 15 each: {flashes:?}");
+        assert_eq!(flashes, [0, 0]);
         DestroyWindow(over).unwrap();
+        let begun = Instant::now();
+        while begun.elapsed() < Duration::from_millis(200) {
+            let seen = GetPixel(screen, at.left + w / 8, at.top + h * 7 / 8).0;
+            assert!(near(seen, 0x0000FF), "a flash as the other window ends: {seen:06x}");
+        }
         let _ = (DeleteDC(memory), DeleteObject(picture.into()), ReleaseDC(None, screen));
     }
 }
@@ -541,7 +630,7 @@ fn the_file_asks_for_raw_shadows_and_says_so_where_there_is_no_game() {
         for name in ["LARP_ALIAS_SHARE", "LARP_LIGHTING_SPLIT", "LARP_P11_SPLIT", "LARP_ASYNC_COMPUTE"] {
             assert_eq!(std::env::var(name).as_deref(), Ok("0"), "{name}");
         }
-        for (name, value) in [("LARP_FRAME_GENERATION", "off"), ("LARP_FRAME_WARP", "off"), ("LARP_HDR", "0")] {
+        for (name, value) in [("LARP_FRAME_GENERATION", "off"), ("LARP_FRAME_WARP", "off"), ("LARP_HDR", "0"), ("SUSPECT_NATIVE_FRAME_GENERATION", "off"), ("SUSPECT_NATIVE_FRAME_WARP", "off"), ("SUSPECT_NATIVE_HDR", "0"), ("SUSPECT_NATIVE_REFLEX", "off")] {
             assert_eq!(std::env::var(name).as_deref(), Ok(value), "{name}");
         }
         std::thread::sleep(Duration::from_millis(500));

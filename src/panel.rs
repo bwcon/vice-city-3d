@@ -88,7 +88,7 @@ const CONVERGENCE: usize = 2;
 const HALF: &str = "Picture width";
 /// The lines before this one are about the picture, the rest is about comfort.
 const COMFORT: usize = 8;
-const LINES: [Line; 12] = [
+const LINES: [Line; 13] = [
     Line { name: "3D", about: "Full draws a picture for each eye. Fast makes both eyes from one picture and costs about what 2D does. Each has its own depth.", keys: "Ctrl+Shift+F9", control: |s| choice(["Full", "Fast"], s.fast), turn: |s, _| s.set_fast(!s.fast) },
     Line { name: "Depth", about: "How far the background goes into the screen, as a part of the screen's width.", keys: "Ctrl+F3 / F4", control: |s| slider(depth(s)), turn: |s, by| s.tune(moment::now(), 1.04f32.powf(by), 1.0) },
     Line { name: "Convergence", about: "Things at this distance lie in the screen. Nearer things come out of it, so a higher value gives more pop-out.", keys: "Ctrl+F5 / F6", control: |s| slider(distance(s)), turn: |s, by| s.tune(moment::now(), 1.0, 1.04f32.powf(by)) },
@@ -101,6 +101,7 @@ const LINES: [Line; 12] = [
     Line { name: "Pop-out limit", about: "The automatic convergence starts above this pop-out. Lower it if near things look double. Raise it if it starts too often.", keys: "", control: |s| slider((format!("{:.0} %", s.popout * 100.0), (s.popout - 0.02) / 0.48)), turn: |s, by| s.popout += 0.01 * by },
     Line { name: "Own depth with iron sights", about: "Iron sights get their own depth and convergence. Change these with the keys while you look along the sights. Normal aiming stays the same.", keys: "", control: |s| Control::Switch(s.sights.on), turn: |s, _| s.sights.on = !s.sights.on },
     Line { name: "Own depth in cutscenes", about: "Cutscenes get their own depth and convergence. Change these with the keys while a cutscene runs.", keys: "", control: |s| Control::Switch(s.cutscene.on), turn: |s, _| s.cutscene.on = !s.cutscene.on },
+    Line { name: "3D logo at the start", about: "Plays the logo with its sound once while the game loads. Escape, Space, Enter or a click skips it.", keys: "", control: |s| Control::Switch(s.logo), turn: |s, _| s.logo = !s.logo },
 ];
 
 /// What the depth and the convergence belong to.

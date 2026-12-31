@@ -9,7 +9,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::{hook, log, settings, twice};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::core::w;
+
+use crate::{hook, log, panes, settings, twice};
 
 static ON: AtomicBool = AtomicBool::new(false);
 
@@ -43,12 +46,24 @@ pub fn pretend(on: bool) {
     ON.store(on, Ordering::Relaxed);
 }
 
-/// The folder of `tequila.exe`, if this is its native version: that is a program in a folder below.
+/// The folder of `tequila.exe`, if this is its native version.
 fn tequila() -> Option<PathBuf> {
-    let program = std::env::current_exe().ok()?;
+    // SAFETY: a plain question. The native version begins in this library of its own.
+    let native = unsafe { GetModuleHandleW(w!("tequila_native.dll")) }.is_ok();
+    folder(&std::env::current_exe().ok()?, native)
+}
+
+/// The native version is a program in the folder `native` below. Since 1.0.0, Tequila says to mods while they load
+/// that the program is the `tequila.exe` above it. Then only the library tells it from the classic version.
+fn folder(program: &Path, native: bool) -> Option<PathBuf> {
+    if !program.file_stem()?.to_string_lossy().to_lowercase().starts_with("tequila") {
+        return None;
+    }
     let folder = program.parent()?;
-    let ours = folder.file_name()?.eq_ignore_ascii_case("native") && program.file_stem()?.to_string_lossy().to_lowercase().starts_with("tequila");
-    ours.then(|| folder.parent().map(Path::to_path_buf))?
+    if folder.file_name().is_some_and(|name| name.eq_ignore_ascii_case("native")) {
+        return folder.parent().map(Path::to_path_buf);
+    }
+    native.then(|| folder.to_path_buf())
 }
 
 /// The size that the player has in Tequila, if that is one of 16:9: from the variable, or else the file.
@@ -129,7 +144,7 @@ pub fn begin() {
             patches.push(hook::bytes(base + FOV_CALL, [0x90; 5]));
             hook::apply(&patches).inspect_err(|_| asks.put_back())?;
         }
-        for (name, value) in [("LARP_ULTRAWIDE", "1"), ("LARP_STRETCH", "on")] {
+        for (name, value) in [("LARP_ULTRAWIDE", "1"), ("LARP_STRETCH", "on"), panes::SAYS] {
             // SAFETY: Windows guards its environment block.
             unsafe { std::env::set_var(name, value) };
         }
@@ -142,6 +157,17 @@ pub fn begin() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_native_version_is_known_by_its_folder_or_its_library() {
+        let of = |program: &str, native| folder(Path::new(program), native);
+        let above = Some(PathBuf::from(r"C:\T"));
+        assert_eq!(of(r"C:\T\native\tequila.exe", false), above);
+        assert_eq!(of(r"C:\T\native\tequila.exe", true), above);
+        assert_eq!(of(r"C:\T\tequila.exe", true), above, "as 1.0.0 says to mods while they load");
+        assert_eq!(of(r"C:\T\tequila.exe", false), None, "the classic version");
+        assert_eq!(of(r"C:\S\native\suspect-native.exe", true), None);
+    }
 
     #[test]
     fn the_size_is_the_players() {

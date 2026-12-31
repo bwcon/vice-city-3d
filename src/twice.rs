@@ -667,9 +667,14 @@ fn send_constants_again(base: usize) {
     }
 }
 
+/// The title drew the world in this run.
+pub static WORLD: AtomicBool = AtomicBool::new(false);
+
 /// `once` runs the title's lists of a frame. When the frame can have two eyes, it runs twice.
 fn run(manager: usize, once: impl Fn() -> u64) -> u64 {
     static TWICE_BEFORE: AtomicBool = AtomicBool::new(false);
+    /// Pairs since the last single picture.
+    static SINCE_SINGLE: AtomicU32 = AtomicU32::new(0);
     let base = BASE.load(Ordering::Acquire);
     // SAFETY: on the render thread; the image is mapped if `base` is set.
     let Some((at, left, eye)) = (base != 0 && manager != 0).then(|| unsafe { eye_of_frame(base) }).flatten() else {
@@ -678,6 +683,7 @@ fn run(manager: usize, once: impl Fn() -> u64) -> u64 {
         crate::interface::forget();
         return once();
     };
+    WORLD.store(true, Ordering::Relaxed);
     let projection: Matrix = left.get(REL_PROJECTION);
     if crate::settings().fast {
         TWICE_BEFORE.store(false, Ordering::Relaxed);
@@ -692,7 +698,11 @@ fn run(manager: usize, once: impl Fn() -> u64) -> u64 {
     }
     if !TWICE_BEFORE.swap(true, Ordering::Relaxed) {
         // Presents of single frames can be on their way: each one that comes later is a pass's.
-        std::thread::sleep(Duration::from_millis(50));
+        let late = screen::settle();
+        if late > 0 {
+            log(&format!("twice: waited for {late} pictures of before"));
+        }
+        SINCE_SINGLE.store(0, Ordering::Relaxed);
         screen::wait_for_card(Duration::from_millis(500));
         light::forget();
     }
@@ -716,6 +726,7 @@ fn run(manager: usize, once: impl Fn() -> u64) -> u64 {
         // SAFETY: as above, before the lists run.
         unsafe { keep_whole(base, manager) };
     }
+    light::pair(true);
     let result = once();
     lap(0, &mut times);
     // Both passes write the same upload memory of the title's, so the card has to be done with it.
@@ -751,7 +762,11 @@ fn run(manager: usize, once: impl Fn() -> u64) -> u64 {
         let own_light = unsafe { light::right_eye(base) };
         light::probes_done(own_light.is_some());
         // SAFETY: as above.
-        unsafe { light::move_planes(eye.delta) };
+        unsafe { light::move_planes(base, eye.delta) };
+        // SAFETY: as above.
+        unsafe { light::count_windows(base) };
+        // SAFETY: as above.
+        unsafe { light::count_rooms(base) };
         let viewport = (at - base - VIEWPORTS) / VIEWPORT_SIZE;
         let sun = unsafe { light::move_sun(base, viewport, eye.delta, less(eye.delta, eye.old_delta)) };
         // SAFETY: as above.
@@ -783,6 +798,7 @@ fn run(manager: usize, once: impl Fn() -> u64) -> u64 {
         drop(way);
         *EYE.write().unwrap_or_else(|e| e.into_inner()) = None;
     }
+    light::pair(false);
     // (The way of the camera is back by now.)
     static WENT_ON: AtomicU32 = AtomicU32::new(0);
     if light::ticks(base) != ticks && WENT_ON.fetch_add(1, Ordering::Relaxed) % 100 == 0 {
@@ -792,6 +808,19 @@ fn run(manager: usize, once: impl Fn() -> u64) -> u64 {
     LAST_SPAN.store(left_span(&eye).to_bits(), Ordering::Relaxed);
     for list in std::mem::take(&mut *GIVEN_BACK.lock().unwrap_or_else(|e| e.into_inner())) {
         give_back_now(manager, list);
+    }
+
+    // While the game loads, a picture of before can come later than that. Then each present is counted as the next
+    // pass's: the eyes are swapped and a tick apart until the next single picture. The last one is still to come here.
+    if second && matches!(SINCE_SINGLE.fetch_add(1, Ordering::Relaxed), 0 | 7) {
+        let late = screen::settle();
+        if late > 0 {
+            log(&format!("twice: {late} pictures came after a pair: the eyes were swapped, and are right from here on"));
+        }
+    }
+    // After a pair that failed, its pictures can still come.
+    if !second {
+        TWICE_BEFORE.store(false, Ordering::Relaxed);
     }
 
     let mut tally = TALLY.lock().unwrap_or_else(|e| e.into_inner());
@@ -966,6 +995,9 @@ unsafe fn place_all(base: usize) -> Result<(), String> {
         }
         log(&format!("title at {base:#x}, its thread block at {place:#x}, {} places", patches.len()));
         log(&format!("light and shadow for each eye: {:?} places", light::install(base)));
+        if let Err(why) = crate::logo::install(base) {
+            log(&format!("logo: does not wait for the opening film: {why}"));
+        }
     }
     READY.store(true, Ordering::Release);
     Ok(())

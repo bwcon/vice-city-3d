@@ -8,6 +8,7 @@ mod given;
 pub mod hook;
 pub mod interface;
 mod light;
+mod logo;
 pub mod moment;
 mod ngx;
 mod overlays;
@@ -79,6 +80,8 @@ pub struct Settings {
     pub fast: bool,
     /// Whether Ray Reconstruction gets the shadow rays as they are, from the start on ([`RAW_SHADOWS`]).
     pub raw_shadows: bool,
+    /// Whether our logo comes in 3D while the game loads.
+    pub logo: bool,
 }
 
 impl Settings {
@@ -121,7 +124,7 @@ impl Settings {
 /// the depth is strong.
 const LESS: f32 = 0.6;
 
-const FIRST: Settings = Settings { on: true, strength: 0.03, other_strength: 0.03 * LESS, convergence: 4.0, swap: false, stacked: false, half: false, twin: true, light: true, hud: true, near: true, popout: 0.12, sights: Preset { on: true, depth: 1.0, convergence: 1.5 }, cutscene: Preset { on: true, depth: 1.0, convergence: 2.0 }, fast: false, raw_shadows: true };
+const FIRST: Settings = Settings { on: true, strength: 0.03, other_strength: 0.03 * LESS, convergence: 4.0, swap: false, stacked: false, half: false, twin: true, light: true, hud: true, near: true, popout: 0.12, sights: Preset { on: true, depth: 1.0, convergence: 1.5 }, cutscene: Preset { on: true, depth: 1.0, convergence: 2.0 }, fast: false, raw_shadows: true, logo: true };
 static SETTINGS: RwLock<Settings> = RwLock::new(FIRST);
 
 pub fn settings() -> Settings {
@@ -293,6 +296,7 @@ fn read(text: &str) -> Settings {
             ("cutscene_convergence", Some(v)) => settings.cutscene.convergence = v.clamp(0.25, 25.0),
             ("fast", _) => settings.fast = yes,
             ("raw_shadows", _) => settings.raw_shadows = yes,
+            ("logo", _) => settings.logo = yes,
             ("strength", Some(v)) => settings.strength = depth(v),
             ("fast_strength", Some(v)) => in_fast = Some(depth(v)),
             ("convergence", Some(v)) => settings.convergence = v.clamp(0.25, 25.0),
@@ -326,7 +330,8 @@ fn written(s: &Settings) -> String {
          ; The keys for depth and convergence change them while you look along the sights.\nsights={}\nsights_depth={:.1}\nsights_convergence={:.2}\n\
          ; the same for cutscenes\ncutscene={}\ncutscene_depth={:.1}\ncutscene_convergence={:.2}\n\
          ; 1: both eyes from one picture and its depth: fast, but with soft edges beside near things. Ctrl+Shift+F9 turns it on and off.\nfast={}\n\
-         ; 1: Tequila native gives the shadows to Ray Reconstruction without its own filter: calmer in 3D. For the next start.\nraw_shadows={}\n",
+         ; 1: Tequila native gives the shadows to Ray Reconstruction without its own filter: calmer in 3D. For the next start.\nraw_shadows={}\n\
+         ; 1: the 3D logo with its sound plays once while the game loads. Escape, Space, Enter or a click skips it.\nlogo={}\n",
         u8::from(s.on),
         full * 100.0,
         fast * 100.0,
@@ -346,7 +351,8 @@ fn written(s: &Settings) -> String {
         s.cutscene.depth * 100.0,
         s.cutscene.convergence,
         u8::from(s.fast),
-        u8::from(s.raw_shadows)
+        u8::from(s.raw_shadows),
+        u8::from(s.logo)
     )
 }
 
@@ -432,8 +438,18 @@ const LIGHT_PARTS: &str = "LARP_LIGHTING_SPLIT";
 const LAST_PARTS: &str = "LARP_P11_SPLIT";
 const SECOND_QUEUE: &str = "LARP_ASYNC_COMPUTE";
 /// What spoils the 3D picture: generated frames are made of both eyes' pictures, Frame Warp turns one eye and not
-/// the other, and in HDR the markers get no depth. The runners' settings files stay as they are.
-const SPOILS: [(&str, &str); 3] = [("LARP_FRAME_GENERATION", "off"), ("LARP_FRAME_WARP", "off"), ("LARP_HDR", "0")];
+/// the other, and in HDR the markers get no depth. The runners' settings files stay as they are. (SUSPECT has
+/// names of its own.)
+const SPOILS: [(&str, &str); 7] = [
+    ("LARP_FRAME_GENERATION", "off"),
+    ("LARP_FRAME_WARP", "off"),
+    ("LARP_HDR", "0"),
+    ("SUSPECT_NATIVE_FRAME_GENERATION", "off"),
+    ("SUSPECT_NATIVE_FRAME_WARP", "off"),
+    ("SUSPECT_NATIVE_HDR", "0"),
+    // (The driver then lets one picture through each 33 ms and counts ours too: half the speed. See `tests/covered.rs`.)
+    ("SUSPECT_NATIVE_REFLEX", "off"),
+];
 const ASKED: [&str; 9] =
     [RAW_SHADOWS, STRETCH, SHARE, LIGHT_PARTS, LAST_PARTS, SECOND_QUEUE, SPOILS[0].0, SPOILS[1].0, SPOILS[2].0];
 
@@ -626,7 +642,7 @@ mod tests {
 
     #[test]
     fn settings_come_back_as_they_were_written() {
-        let some = Settings { on: false, strength: 0.0425, other_strength: 0.02, convergence: 7.5, swap: true, stacked: true, half: true, twin: false, light: false, hud: false, near: false, popout: 0.2, sights: Preset { on: false, depth: 0.5, convergence: 1.5 }, cutscene: Preset { on: false, depth: 1.25, convergence: 3.25 }, fast: true, raw_shadows: false };
+        let some = Settings { on: false, strength: 0.0425, other_strength: 0.02, convergence: 7.5, swap: true, stacked: true, half: true, twin: false, light: false, hud: false, near: false, popout: 0.2, sights: Preset { on: false, depth: 0.5, convergence: 1.5 }, cutscene: Preset { on: false, depth: 1.25, convergence: 3.25 }, fast: true, raw_shadows: false, logo: false };
         assert_eq!(read(&written(&some)), some);
         assert_eq!(read(""), FIRST);
         let mut there_and_back = some;
@@ -635,7 +651,7 @@ mod tests {
         there_and_back.set_fast(true);
         assert_eq!(there_and_back, some);
         // A file from before a setting came has the first value for it.
-        assert!(read("strength=3").near && read("strength=3").raw_shadows);
+        assert!(read("strength=3").near && read("strength=3").raw_shadows && read("strength=3").logo);
         let old = read("strength=2\nfast=1");
         assert!((old.strength - 0.012).abs() < 1e-6 && (old.other_strength - 0.02).abs() < 1e-6);
         assert_eq!(read("strength=nan\nconvergence=900\nnonsense").convergence, 25.0);

@@ -19,8 +19,10 @@ use windows::core::{Interface, Result};
 
 use crate::{interface, squeezed};
 
-/// What a panel's draw sets: left, top, width, height, and how bright white is.
+/// What a panel's draw sets: left, top, width, height, and how bright white is. Since 1.0.0 three noughts more.
 pub const NUMBERS: usize = 5;
+/// Since 1.0.0 Tequila gives these numbers in memory of its own, unless this is said before its renderer begins.
+pub const SAYS: (&str, &str) = ("LARP_PC_PANEL_CBV", "0");
 const GROUNDS: [[f32; 4]; 2] = [[0.0; 4], [1.0; 4]];
 
 /// The panels over black and over white. Both rest as render targets.
@@ -117,8 +119,8 @@ fn moved(x: u32, w: u32, width: u32) -> u32 {
     }
 }
 
-/// `list` gets the numbers `given`. If they are a panel's: the ones it is to get.
-pub fn numbers(list: *mut c_void, given: &[u32]) -> Option<[u32; NUMBERS]> {
+/// `list` gets the numbers `given`. If they are a panel's: where its left is to be, which is the first of them.
+pub fn numbers(list: *mut c_void, given: &[u32]) -> Option<u32> {
     if squeezed::wider() == 1 {
         return None;
     }
@@ -130,8 +132,8 @@ pub fn numbers(list: *mut c_void, given: &[u32]) -> Option<[u32; NUMBERS]> {
         }
         return None;
     }
-    let &[x, y, w, h, white] = given else { return None };
-    if PRESENT.get() != list as usize {
+    let &[x, y, w, h, _, ref more @ ..] = given else { return None };
+    if more.iter().any(|&n| n != 0) || PRESENT.get() != list as usize {
         return None;
     }
     let of = SHEETS.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.of;
@@ -145,7 +147,7 @@ pub fn numbers(list: *mut c_void, given: &[u32]) -> Option<[u32; NUMBERS]> {
     }
     let x = moved(x, w, of.0);
     NEXT.set(Some(RECT { left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32 }));
-    Some([x, y, w, h, white])
+    Some(x)
 }
 
 /// A panel's draw sets its numbers and texels, then this, and then draws.
