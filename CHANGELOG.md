@@ -4,7 +4,8 @@
 
 New:
 
-- The mod now works in SUSPECT Native. I tested version 3.2.2. While 3D is on, the mod turns off its frame generation, Frame Warp, HDR and Reflex. Your saved settings do not change.
+- Compatibility added for SUSPECT Native and for Tequila 1.0.0 and later. I tested SUSPECT Native 3.2.2, and Tequila 1.0.0 and 1.0.1-rc2 with the native engine.
+- In SUSPECT Native, while 3D is on, the mod turns off its frame generation, Frame Warp, HDR and Reflex. Your saved settings do not change.
 - In SUSPECT Native, a full screen window on 3D glasses is twice as wide as the picture. The mod makes that window as large as the picture, so the notes and menus of other mods keep their full size.
 - A short 3D logo with sound plays once while the game loads. Escape, Space, Enter or a click skips it. You can turn it off in the menu, or with `logo=0` in `s3d.ini`.
 
