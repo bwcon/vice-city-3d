@@ -140,6 +140,14 @@ pub fn install() -> std::result::Result<(), String> {
     Ok(())
 }
 
+/// Whether a swap chain is too small for the game. Other mods make such a one in a hidden window to learn where its
+/// functions are, and throw both away. (KZIOX Neural does this when the world is there: 3D went away with that window.)
+/// 0 stands for the size of the window.
+// ponytail: by size alone. A larger test window still fools us: then take the window of the chain that presents.
+fn for_a_test(width: u32, height: u32) -> bool {
+    (1..320).contains(&width) || (1..200).contains(&height)
+}
+
 unsafe extern "system" fn create(
     this: *mut c_void,
     queue: *mut c_void,
@@ -156,6 +164,10 @@ unsafe extern "system" fn create(
         let original: Create = std::mem::transmute(CREATE.load(Ordering::Acquire));
         let result = original(this, queue, window, desc, full, output, chain);
         if result.is_ok() && !OURS.get() && !chain.is_null() && !(*chain).is_null() && window.0 as isize != OUR_WINDOW.load(Ordering::Acquire) {
+            if for_a_test((*desc).Width, (*desc).Height) {
+                log(&format!("another mod's swap chain for a test, {}x{}: left alone", (*desc).Width, (*desc).Height));
+                return result;
+            }
             match ID3D12CommandQueue::from_raw_borrowed(&queue).and_then(|q| q.cast::<ID3D12CommandQueue>().ok()) {
                 Some(queue) => {
                     // (ReShade draws its menu and effects in its own present and then calls the true one. We listen at
@@ -1039,7 +1051,13 @@ pub fn save(name: &str, buffer: &ID3D12Resource, place: &D3D12_PLACED_SUBRESOURC
 
 #[cfg(test)]
 mod tests {
-    use super::fit;
+    use super::{fit, for_a_test};
+
+    #[test]
+    fn a_small_swap_chain_is_not_the_games() {
+        assert!(for_a_test(64, 64) && for_a_test(1, 1) && for_a_test(100, 100));
+        assert!(!for_a_test(3840, 1080) && !for_a_test(960, 1080) && !for_a_test(640, 360) && !for_a_test(0, 0));
+    }
 
     #[test]
     fn a_picture_keeps_its_shape_on_each_screen() {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3
+
+Repaired:
+
+- 3D does not stop any more while the world loads, if the graphics mod KZIOX Real is installed. Its AI part makes a small hidden window for a moment, and this mod took that window for the game's. I tested the repair in SUSPECT Native 3.3.0.
+- With 3D off, the television screens in the game do not fill `s3d.log` any more.
+
 ## 1.0.2
 
 New:

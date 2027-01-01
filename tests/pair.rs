@@ -359,6 +359,15 @@ fn both_eyes_stand_side_by_side() {
         println!("{:.2} ms a pair", begun.elapsed().as_secs_f64() * 10.0);
         assert!(screen::pairs() >= 100, "{} pairs", screen::pairs());
 
+        // Other mods make a small swap chain in a hidden window, only to learn where its functions are.
+        // That window is not the game's: ours went away with it.
+        let small = CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!(""), WS_POPUP, 0, 0, 64, 64, None, None, None, None).unwrap();
+        drop(Game::new(small, (64, 64), DXGI_FORMAT_R8G8B8A8_UNORM).unwrap());
+        DestroyWindow(small).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(screen::game_window(), window, "another mod's test window was taken for the game's");
+        assert!(screen::shows(), "3D went away with another mod's test window");
+
         panel::open(false);
 
         // The fast way: one picture for both eyes.

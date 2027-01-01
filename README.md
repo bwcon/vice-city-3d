@@ -42,7 +42,7 @@ This picture is in **cross-eyed 3D**. Cross your eyes until the two dots become 
   | Tequila, native engine | 1.0.0 | Recommended: the best picture and the best speed |
   | Vodka Continued, normal renderer | 1.1.3 | Its native renderer does not load mods |
   | Larp More Better | 0.8.1 | |
-  | SUSPECT Native | 3.2.2 | New in 1.0.2. Set its frame rate cap to 120. The mod also turns off Reflex while 3D is on. |
+  | SUSPECT Native | 3.2.2 and 3.3.0 | Set its frame rate cap to 120. The mod also turns off Reflex while 3D is on. |
 
 - An NVIDIA RTX card with DLSS on. The mod is not tested on other cards.
 - A screen that accepts side-by-side or top-and-bottom 3D.

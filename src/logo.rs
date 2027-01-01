@@ -72,10 +72,12 @@ extern "system" fn decoded(player: usize) -> usize {
         let result = std::mem::transmute::<usize, extern "system" fn(usize) -> usize>(original)(player);
         let [frame, last] = [FRAME, LAST].map(|at| ((player + at) as *const u32).read_unaligned());
         static SEEN: AtomicUsize = AtomicUsize::new(0);
-        if SEEN.swap(last as usize, Ordering::Relaxed) != last as usize && !twice::WORLD.load(Ordering::Relaxed) {
+        let mut films = FILMS.lock().unwrap_or_else(|e| e.into_inner());
+        // (Screens in the world play films too, all the time.)
+        if SEEN.swap(last as usize, Ordering::Relaxed) != last as usize && !films.over {
             log(&format!("logo: the game plays a film of {last} pictures"));
         }
-        FILMS.lock().unwrap_or_else(|e| e.into_inner()).decoded(frame, last, Instant::now());
+        films.decoded(frame, last, Instant::now());
         result
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "vice-city-3d"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Side-by-side 3D for Vice City as one file in the mods folder"
